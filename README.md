@@ -93,7 +93,6 @@ curl -s localhost:8100/v1/provider/context -H "Authorization: Bearer $T"
 - [Architecture](docs/ARCHITECTURE.md): the reasoning behind the design, and how it would run on AWS.
 - [Database design](docs/ER_DIAGRAM.md): ER diagrams generated from the live schema.
 - [Error codes](docs/ERROR_CODES.md): the stable error contract for API clients.
-- [The original brief](docs/CHALLENGE.md).
 
 ## Decisions and assumptions
 
