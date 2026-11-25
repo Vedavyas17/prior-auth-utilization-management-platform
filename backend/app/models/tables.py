@@ -270,7 +270,7 @@ class Case(Base):
     status: Mapped[str] = mapped_column(String, index=True)
     utn: Mapped[str | None] = mapped_column(String(14), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    # UM `case` fields
+    # Extended case fields
     case_type: Mapped[str] = mapped_column(String, server_default="PA")  # PA | PREPAY (only PA is built)
     request_type: Mapped[str] = mapped_column(String, server_default="Initial")  # Initial | Resubmission
     priority: Mapped[str] = mapped_column(String, server_default="standard")  # low | standard | expedited

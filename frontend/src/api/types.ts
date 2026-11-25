@@ -92,7 +92,7 @@ export type Case = {
   letters_released?: boolean;
   letters_released_at?: string | null;
   letters_released_by?: string | null;
-  // UM case fields (provider + reviewer + admin)
+  // Extended case fields (provider + reviewer + admin)
   unique_id?: string;
   case_type?: string;
   request_type?: string;

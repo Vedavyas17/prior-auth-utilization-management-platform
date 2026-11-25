@@ -1,26 +1,115 @@
 # Prior Authorization Platform
 
-A prior-authorization system for a fictional health plan, **Oxbridge Health**. Providers submit requests, reviewers decide them, and admins manage the registry and release decision letters. All data is synthetic.
+A prior-authorization system for a fictional health plan. Three portals sit on one API:
 
-- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 16
-- **Frontend:** React 19, Vite, TypeScript
+- **Providers** (each facility sees only itself) run a four-step wizard (provider and facility eligibility, member eligibility, clinical details, PDF) that opens a case.
+- **Reviewers** decide cases: affirm, non-affirm or dismiss.
+- **Admins** see everything, approve new facilities and physicians, assign cases and approve the decision letters before they go out.
 
-## Run it
+Every step is audited, and the rules that matter are enforced by the database as well as the code. All data is synthetic.
 
-```bash
-make setup      # backend venv + npm install
-make db         # Postgres in Docker
-make migrate    # apply the schema
-make seed       # demo dataset (facilities, physicians, members, reviewers, admins; no cases)
-make run        # API on :8100 (Swagger at /docs)
-make ui         # UI on :5173
-```
-
-`make help` lists every command. Demo accounts use the password `Welcome#2026`, for example `facility1.frontdesk`, `reviewer1`, `admin1`.
+**Stack:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic (database migrations), PostgreSQL 16. React 19, TypeScript, Vite (frontend dev server and build).
 
 ## Layout
 
 ```
-backend/   app/{api,services,domain,models,schemas,security,seed}, migrations/, scripts/
-frontend/  src/{api,components,features,hooks,lib,styles}
+backend/    app/{api,services,domain,models,schemas,security,seed}, migrations/, scripts/, Dockerfile
+frontend/   src/{api,components,features,hooks,lib,styles}
+docker-compose.yml   Postgres
+Makefile             every command, run from the repository root (make help)
 ```
+
+Fixed values live in one file per side: `backend/app/constants.py` and `frontend/src/constants.ts`. Anything an operator may tune is in `backend/app/config.py` (`PA_*` environment variables).
+
+## How to run it
+
+**You need:** Python 3.12, Node 20 or newer, and Docker (for Postgres). Run every command from the repository root.
+
+1. **Install both sides.** This creates `backend/.venv` and runs `npm install`.
+   ```bash
+   make setup
+   ```
+2. **Start Postgres 16** in Docker on port 5432.
+   ```bash
+   make db
+   ```
+3. **Create the schema.**
+   ```bash
+   make migrate
+   ```
+4. **Load the demo data.** This adds FACILITY-1 and FACILITY-2, their physicians and members, two admins and three reviewers, but no cases. The first case you create will be PA-1000.
+   ```bash
+   make seed
+   ```
+5. **Start the API** at http://localhost:8100 (interactive docs at `/docs`).
+   ```bash
+   make run
+   ```
+6. **Start the UI** in a second terminal at http://localhost:5173.
+   ```bash
+   make ui
+   ```
+
+Other commands: `make reset` drops the database and rebuilds it from scratch (`make reset SEED=seed-showcase` loads the larger showcase data with six ready-made cases), `make dispatch` sends queued decision-letter faxes (`ARGS="--loop 15"` keeps it running), `make lint` runs ruff, eslint, prettier and tsc, and `make help` lists the rest.
+
+### Sign in
+
+Every portal needs a username and password. All demo accounts share one password, which is `DEMO_PASSWORD` in `backend/app/constants.py` (local installs only). The sign-in page lists the accounts: `admin1`, `admin2`, `reviewer1`, `reviewer2`, `reviewer3`, `facility1.frontdesk`, `facility1.billing` and `facility2.frontdesk`. Each account opens only its own portal.
+
+### Try the flow
+
+1. **Provider portal**, choose FACILITY-1, sign in as `facility1.frontdesk`.
+   - Step 1: use PHYSICIAN-1A's NPI (shown on the Physicians tab), pick Medicare part **B** and check eligibility. PHYSICIAN-1C is refused (enrollment pending) and PHYSICIAN-2A is refused (belongs to another facility).
+   - Step 2: member number `MEMBER1A`, first name `MEMBER`, last name `1A`, date of birth `1948-03-14`.
+   - Step 3: CPT `64483`, a diagnosis from the dropdown, and a requester.
+   - Step 4: upload any PDF and create the case (PA-1000).
+2. **Admin portal**, sign in as `admin1`. Open Cases, then Unassigned, and assign the case to REVIEWER-1. REVIEWER-2 treats MEMBER-1A, so that reviewer can never be assigned or see the case.
+3. **Reviewer portal**, sign in as `reviewer1`. Open the PDF, then affirm, non-affirm or dismiss. Affirm and non-affirm issue a UTN. Both letters are generated but **held**.
+4. **Admin again** (`admin2`): open the decided case, read the letters and click Send letters. Until then the provider still sees "ready for review". After that the outcome, UTN and letter appear, and the letter is faxed to the requesting physician. The fax sender is simulated: it writes the cover sheet and PDF to `backend/storage/outbox/fax/`.
+
+To call the API directly from a terminal:
+
+```bash
+cd backend
+.venv/bin/python -m scripts.mint_token --list
+T=$(.venv/bin/python -m scripts.mint_token facility1.frontdesk)
+curl -s localhost:8100/v1/provider/context -H "Authorization: Bearer $T"
+```
+
+## Decisions and assumptions
+
+The requirements were loose, and in places contradictory, so these are the calls I made and why.
+
+| Topic | What was unclear | Decision |
+|---|---|---|
+| **"Already happened" + nationwide** | Which "today"? UTC would wrongly reject a Honolulu office's same-day request in the evening. | **Today in the facility's IANA time zone**; today is allowed. "A year out" = `today + 12 months`, inclusive. Checked at step 1 *and* at case creation. |
+| **Eligibility rules** | What makes a provider "eligible", and what about Part A vs Part B? | The provider chooses the **Medicare part** for the case. Then (1) the facility NPI must be the caller's own facility, (2) the physician must be **part of that facility** (a physician of another facility is refused and nothing about them is revealed), and (3) **both** the facility and the physician must hold an **approved** enrollment in **that part** covering the date of service (a Part B-only facility or physician cannot open a Part A case, and the reverse). Part A cases use hospital outpatient; Part B cases use physician office / surgery center / home. The part is stored on the case and the database re-checks it on insert. A POC assumption, isolated in `domain/eligibility_rules.py`. |
+| **Diagnosis vs procedure** | Free ICD-10, or tied to the CPT? | Tied. `procedure_diagnosis_pairs` lists the ICD-10 codes accepted for each of the 20 demo CPT/HCPCS codes (108 pairs). The wizard asks for the **primary CPT first** and then shows **only its diagnoses**; the server refuses any other (`DIAGNOSIS_NOT_VALID_FOR_PROCEDURE`). Only the **primary** CPT decides; additional CPTs need not pair. Demo reference data, not a clinical policy. |
+| **Duplicate and overlapping cases** | Same facility + physician + member + CPT again, on a different date? | Two rules (any CPT in common counts). **(1)** While an earlier case is still *ready for review*, a new one is refused whatever its date. **(2)** After an earlier case is decided (affirm / non-affirm), a new case is refused for every date of service **from today through the earlier case's date of service** (inclusive); later dates are fine. **Dismissals never block** (the dismissal letter itself tells the provider to resubmit). A decided case whose letters are still held blocks too, but is shown as *ready for review* so the outcome is not leaked. Warned early at wizard step 3 (`/cases/precheck`), refused again by the server at create, and race-proof (a database lock per facility + physician + member). |
+| **Who approves whom** | Can staff add facilities, physicians, members? Who approves? | **A permission ladder.** **Facility:** anyone may *request* one (public form); nothing exists until an **admin** approves (then its first login and Medicare enrollments are created). **Physician:** staff request one with Part A / B details; the **facility approves, then admin approves** (which also approves the Medicare details); only then can the physician be the rendering physician (re-checked by a database trigger). **Member:** staff add one with coverage and the **facility or one of its approved physicians approves**; no admin step. Admin sees everything and can add or link people anywhere. **Each facility sees only itself** (404 / empty lists, never another facility's data); there is no facility switcher in the provider portal. A registered NPI / member number is refused without revealing who it is. Every step is an append-only `registry_events` row (no patient names). |
+| **Skipping the wizard** | Could a partner call `POST /cases` directly? | No: it needs passing step-1 and step-2 `check_id`s that are yours, ≤60 min old, unused and for the same date of service. |
+| **">30 units is almost always a typo"** | "Almost always" implies sometimes legitimate. | **Reject** with a clear fix (limit in `Settings`). No override flag; the message tells them to contact the plan's operations team if genuine. |
+| **Which codes need prior auth** | Not specified. | Codes come from the `procedure_codes` dimension; unknown codes and codes that don't require prior auth are rejected with distinct errors. |
+| **Decision shape** | Challenge: "approve or deny each procedure"; flow: affirm / non-affirm / dismissal per case. | Both: per-line decisions are kept. **affirm** = every line affirmed; **non_affirm** = ≥1 line non-affirmed (others may be affirmed), reason on each; **dismissal** = no line decisions, reason required. Case outcome is derived, never typed twice. |
+| **UTN** | When issued? | On affirm and non-affirm only (14 chars, sequence-backed, unique); never for a dismissal. Stored on `cases` and `case_metadata`. |
+| **Assignment** | "Admin assigns" vs "reviewers pick from the queue". | Both: a case is in the queue while unassigned. A reviewer can claim atomically, or an admin assigns / reassigns (reason required, audited). Assignment is metadata, not a status. |
+| **"Final" vs "admin reassigns"** | Can finality be undone? | Assignment changes only **before** a decision; a decided case is immutable (DB-enforced). Admins can't decide. |
+| **"Never review a patient they treat"** | When checked? | Queue, claim, **decision time** (relationships can change after assignment), admin assign. |
+| **What members see** | "Reviewer reasoning is internal." | Members never see notes, diagnosis or per-line reasons (the schema has no such fields, and the member letter template omits them). The **dismissal reason** is a *process* reason and appears in both letters, as the business asked. Providers see per-line reasons. |
+| **"Offices see requests they submitted"** | The user, or the facility? | **The facility**: colleagues need to see each other's cases when a patient calls. |
+| **Existence leaks** | 403 vs 404? | Out of scope is always `404` (cases, documents). Unknown member, wrong name/DOB and not-your-patient are one indistinguishable result. |
+| **Retries from partners** | Not mentioned, but unavoidable. | `Idempotency-Key`; replay returns the original; same key with a different body → 409. A rejected submission doesn't burn the key. |
+| **Role in the token** | Token carries user id and role. | Verified against our own user table; mismatch or deactivated user → 401. |
+| **Letters: who may send them** | Should a reviewer's decision go straight out? | **No: two-person control.** Letters are generated at decision time and held. A different role (admin) reviews them and approves sending. Reviewers cannot release (not even their own decisions). The admin approves as-is; letters are immutable, there is no edit step. Release is audited (who, when, note, letter ids), one-time, and DB-enforced: no fax row can exist for an unreleased case. |
+| **What providers/members see while held** | The status and UTN would reveal the outcome before the letter. | Held cases look like `ready_for_review` to providers and members: no status, UTN, per-procedure result, reasons, letter or download (404). Reviewers and admins see everything. (Easy to relax: it is one flag in two schemas.) |
+| **Letters: content and delivery** | Content and delivery. | Templates (my own wording) generated in the decision transaction and stored immutably, each with a unique **tracking ID**. Members and providers read theirs in the portal and download a PDF. The provider letter is **faxed to the requesting physician** (NPI + fax number) via a transactional outbox: the delivery row is written **at release**, a dispatcher sends it (right after commit, or from `make dispatch`), failures are recorded and retried up to 5 times, and a physician with no fax number shows as a visible failed delivery. **The fax sender is simulated** (it writes the exact cover sheet + letter PDF to `backend/storage/outbox/fax/`); a real provider is one class implementing `FaxSender.send`. |
+
+**HIPAA posture (code vs. infrastructure):** minimum-necessary per-audience schemas; no PHI in logs, URLs or error messages (access log =
+who/what/status, UUIDs only); stored submission attempts and eligibility requests omit the clinical note and DOB; PDFs served with
+`Cache-Control: no-store`, content-sniffing disabled, uploads validated by content; TLS and encryption at rest are infrastructure.
+**Not built:** read-access auditing beyond the access log, field-level encryption of the clinical note, virus scanning of uploads, rate
+limiting, break-glass access. `case_name` contains the patient's name by design (it is an internal label; treat it as PHI).
+
+**Not built / next:** a real fax provider and delivery receipts (the sender is simulated), email/SMS, real eligibility sources (we query our own
+tables), CPT/ICD code sets beyond the seeded list, cancel/withdraw, cursor pagination, deployment IaC. The wishlist item "open
+cases per reviewer" **is** built.
