@@ -1,6 +1,6 @@
 # Architecture
 
-![Deployment architecture](architecture.png)
+![How a request flows through the system](architecture.png)
 
 *Editable source: [architecture.svg](architecture.svg).*
 
