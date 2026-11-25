@@ -10,6 +10,12 @@ Every step is audited, and the rules that matter are enforced by the database as
 
 **Stack:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic (database migrations), PostgreSQL 16. React 19, TypeScript, Vite (frontend dev server and build).
 
+## How it works
+
+![How a request flows through the system, and the tech stack behind it](docs/architecture.png)
+
+More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Layout
 
 ```
