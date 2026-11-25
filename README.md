@@ -31,6 +31,10 @@ Fixed values live in one file per side: `backend/app/constants.py` and `frontend
 
 **You need:** Python 3.12, Node 20 or newer, and Docker (for Postgres). Run every command from the repository root.
 
+- **Python 3.12.** `make setup` calls `python3.12`, so that exact command must work in your terminal. Check with `python3.12 --version`. If it isn't found, install 3.12 (for example with `pyenv install 3.12`) and put it on your `PATH`, for instance `PATH=$HOME/.pyenv/versions/3.12.13/bin:$PATH make setup`. Other Python versions are not supported.
+- **Docker must be running** before `make db`.
+- **Three ports must be free:** 5432 (PostgreSQL), 8100 (API) and 5173 (UI). If another PostgreSQL or a second copy of this project is already using 5432, stop it first (for example `docker compose stop db` in the other copy), or `make db` will fail.
+
 1. **Install both sides.** This creates `backend/.venv` and runs `npm install`.
    ```bash
    make setup
