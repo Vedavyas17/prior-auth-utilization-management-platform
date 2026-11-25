@@ -4,7 +4,7 @@ FRONTEND := frontend
 PY       := $(BACKEND)/.venv/bin
 
 .DEFAULT_GOAL := help
-.PHONY: help setup db migrate seed seed-showcase reset run dispatch test lint format ui-install ui ui-build
+.PHONY: help setup db migrate seed seed-showcase reset run dispatch test lint format walkthrough er-diagram ui-install ui ui-build
 
 help:       ## list the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -41,6 +41,12 @@ lint:       ## ruff (backend); eslint, prettier and tsc (frontend)
 format:     ## auto-format both sides
 	cd $(BACKEND) && .venv/bin/ruff format . && .venv/bin/ruff check --fix .
 	cd $(FRONTEND) && npm run format && npm run lint:fix
+
+# ---------------------------------------------------------------------------------------------------- docs
+walkthrough: ## rebuild docs/WALKTHROUGH.html from the markdown
+	cd $(BACKEND) && .venv/bin/python -m scripts.build_walkthrough_html
+er-diagram: ## regenerate docs/ER_DIAGRAM.md from the live database
+	cd $(BACKEND) && .venv/bin/python -m scripts.build_er_diagram
 
 # ---------------------------------------------------------------------------------------------------- frontend
 ui-install: ## npm install
