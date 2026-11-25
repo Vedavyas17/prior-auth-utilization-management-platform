@@ -4,7 +4,7 @@ FRONTEND := frontend
 PY       := $(BACKEND)/.venv/bin
 
 .DEFAULT_GOAL := help
-.PHONY: help setup db migrate seed seed-showcase reset run dispatch lint format ui-install ui ui-build
+.PHONY: help setup db migrate seed seed-showcase reset run dispatch test lint format ui-install ui ui-build
 
 help:       ## list the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -33,6 +33,8 @@ run:        ## API on :8100 (Swagger at /docs)
 	cd $(BACKEND) && .venv/bin/uvicorn app.main:create_app --factory --reload --port 8100
 dispatch:   ## send queued decision-letter faxes (add ARGS="--loop 15" to keep running)
 	cd $(BACKEND) && .venv/bin/python -m scripts.dispatch_letters $(ARGS)
+test:       ## backend tests (each run builds its own throwaway databases)
+	cd $(BACKEND) && .venv/bin/pytest -q
 lint:       ## ruff (backend); eslint, prettier and tsc (frontend)
 	cd $(BACKEND) && .venv/bin/ruff check . && .venv/bin/ruff format --check .
 	cd $(FRONTEND) && npm run lint && npm run format:check && npm run typecheck
