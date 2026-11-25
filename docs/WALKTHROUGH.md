@@ -4,10 +4,8 @@
 backend and the database, and confirm that every feature works. Every section has the same shape:
 **what you see → what you do → what the backend does → what is stored → how to check it → what should happen when it goes wrong.**
 
-> **Which dataset?** This guide describes the **showcase** dataset (Pine Tree, Aloha, Dr. Hartwell, `PA-00000001` ... and six pre-made cases). Load it with `make reset SEED=seed-showcase`.
-> The default `make seed` loads the small **demo** dataset instead (FACILITY-1 / FACILITY-2, PHYSICIAN-1A ..., ADMIN-1/2, **no cases**, case numbers from **PA-1000**). The README's "Try the flow" section walks through it.
-> In the showcase dataset the usernames are the ones in the table below (`admin`, `marcus.lee`, `pinetree.frontdesk` ...); in the demo dataset they are `admin1`, `reviewer1`, `facility1.frontdesk` ....
-> Case numbers in this guide use the old zero-padded form (`PA-00000004`); with the current database they print as `PA-1004` style numbers starting at 1000.
+> **Which dataset?** This guide describes the **demo** dataset that `make seed` loads: FACILITY-1 / FACILITY-2, PHYSICIAN-1A ... 2C, MEMBER-1A ... 2C, ADMIN-1/2 and REVIEWER-1/2/3. It has **no cases**: the first case you create is **PA-1000**, and the scenarios below build the cases they need in the wizard (section 2.6 lists the four to create). `make seed-showcase` loads a different, larger cast; this guide does not describe it.
+> Case numbers count up from PA-1000 in the order you create cases. If you create extra cases, the numbers in the examples shift but nothing else changes.
 
 > Diagrams are [Mermaid](https://mermaid.js.org/). They render on GitHub, in VS Code (Markdown Preview Mermaid Support extension) and in
 > `WALKTHROUGH.html` (open it in a browser; needs internet for the diagram library).
@@ -15,7 +13,7 @@ backend and the database, and confirm that every feature works. Every section ha
 ## Contents
 - [0. Quick start](#0-quick-start)
 - [1. The big picture](#1-the-big-picture): portals, case lifecycle, end-to-end sequence, data model, who can do what
-- [2. Test data cheat sheet](#2-test-data-cheat-sheet): who to sign in as, facilities, physicians, members, codes, the six demo cases
+- [2. Test data cheat sheet](#2-test-data-cheat-sheet): who to sign in as, facilities, physicians, members, codes, and the four cases the scenarios create
 - [3. Provider portal](#3-provider-portal): the 4-step wizard and the cases list
 - [4. Reviewer portal](#4-reviewer-portal): queue, claim, affirm / non-affirm / dismiss
 - [5. Admin portal](#5-admin-portal): workload, assign, send letters, audit trail, faxes, support
@@ -42,7 +40,7 @@ Start everything (from the project folder, Docker running):
 ```bash
 make db        # PostgreSQL
 make migrate   # create tables
-make seed-showcase   # the showcase cast + 6 demo cases in different states (this guide's dataset)
+make seed   # the demo cast: 2 facilities, 6 physicians, 6 members, 2 admins, 3 reviewers; no cases
 make run       # API  -> terminal 1
 make ui        # UI   -> terminal 2   (run `make ui-install` once first)
 ```
@@ -50,7 +48,7 @@ make ui        # UI   -> terminal 2   (run `make ui-install` once first)
 **Reset to the clean demo state** (do this before a full walkthrough; the checklist in section 9 assumes it):
 
 ```bash
-make reset SEED=seed-showcase    # drops the database, migrates, loads the showcase dataset and its six cases
+make reset    # drops the database, migrates, loads the demo dataset (zero cases; the next case is PA-1000)
 make run
 ```
 
@@ -69,13 +67,10 @@ While signed in there is no way to switch accounts: the browser's Back button st
 
 | Portal | Username | Person |
 |---|---|---|
-| Admin | `admin` | Ops Admin |
-| Reviewer | `marcus.lee` · `priya.nair` · `elena.rossi` | Marcus Lee, RN · Dr. Priya Nair · Dr. Elena Rossi |
-| Provider: Pine Tree | `pinetree.frontdesk` · `pinetree.billing` | Pine Tree front desk · Pine Tree billing |
-| Provider: Aloha | `aloha.frontdesk` | Aloha front desk |
-| Provider: Desert Sun | `desertsun.frontdesk` | Desert Sun front desk |
-| Provider: Harbor | `harbor.frontdesk` | Harbor front desk |
-| Provider: Lakeshore | `lakeshore.intake` | Lakeshore intake |
+| Admin | `admin1` · `admin2` | ADMIN-1 · ADMIN-2 (both see the same data) |
+| Reviewer | `reviewer1` · `reviewer2` · `reviewer3` | REVIEWER-1 · REVIEWER-2 (treats MEMBER-1A) · REVIEWER-3 (treats MEMBER-2A) |
+| Provider: FACILITY-1 | `facility1.frontdesk` · `facility1.billing` | FACILITY-1 front desk · FACILITY-1 billing |
+| Provider: FACILITY-2 | `facility2.frontdesk` | FACILITY-2 front desk |
 
 Wherever this guide says **"Sign in as X"**, that means: *Sign out → pick the portal (→ the facility) → enter X's username and the password.*
 
@@ -83,14 +78,14 @@ Wherever this guide says **"Sign in as X"**, that means: *Sign out → pick the 
 
 | # | Try this | Expected |
 |---|---|---|
-| S1 | **Admin portal** → username `admin`, a wrong password | *Incorrect username or password.* Nothing is stored (DevTools → Application → Local Storage shows no `pa.session`). |
-| S2 | **Admin portal** → `pinetree.frontdesk` / `oXbRiDgEhEaLtH@26`; then `marcus.lee` | The same message each time: provider and reviewer accounts cannot enter the admin portal even with the right password. |
-| S3 | **Admin portal** → `admin` / `oXbRiDgEhEaLtH@26` | You are in *Operations*. Local Storage now has `pa.session`. Reload: still signed in. The top bar has your name and **Sign out** only (no account switcher). |
+| S1 | **Admin portal** → username `admin1`, a wrong password | *Incorrect username or password.* Nothing is stored (DevTools → Application → Local Storage shows no `pa.session`). |
+| S2 | **Admin portal** → `facility1.frontdesk` / `oXbRiDgEhEaLtH@26`; then `reviewer1` | The same message each time: provider and reviewer accounts cannot enter the admin portal even with the right password. |
+| S3 | **Admin portal** → `admin1` / `oXbRiDgEhEaLtH@26` | You are in *Operations*. Local Storage now has `pa.session`. Reload: still signed in. The top bar has your name (ADMIN-1) and **Sign out** only (no account switcher). |
 | S4 | Press the browser **Back** button while signed in | You stay in the admin portal; you cannot reach a login or portal picker to switch accounts. |
 | S5 | **Sign out**, then press **Back** and **Forward** | You are on the public screens and **not** signed in; `pa.session` is gone. |
 | S6 | Before signing out, copy the value of `pa.session`; after signing out run `fetch('/api/v1/admin/cases',{headers:{authorization:'Bearer <value>'}})` in the console | **401**: the server revoked it. Pasting the old value back into Local Storage and reloading removes it again. |
-| S7 | **Provider portal** → *Pine Tree* → username `aloha.frontdesk` | Refused. With `pinetree.frontdesk` you enter Pine Tree and see only Pine Tree. Back does not offer another facility. |
-| S8 | **Reviewer portal** → `marcus.lee` → Back → **Sign out** → `priya.nair` | Back keeps you as Marcus; only after Sign out can Dr. Nair sign in. Five wrong passwords for any account (e.g. `elena.rossi`) show *Too many failed attempts*. |
+| S7 | **Provider portal** → *FACILITY-1* → username `facility2.frontdesk` | Refused. With `facility1.frontdesk` you enter FACILITY-1 and see only FACILITY-1. Back does not offer another facility. |
+| S8 | **Reviewer portal** → `reviewer1` → Back → **Sign out** → `reviewer2` | Back keeps you as REVIEWER-1; only after Sign out can REVIEWER-2 sign in. Five wrong passwords for any account (e.g. `admin2`) show *Too many failed attempts*; run this last, then `make reset` to undo. |
 
 **About dates.** Seeded dates are relative to the day you seed. Examples in this guide use **today = 2026-11-25**. Adjust accordingly.
 The wizard's default date of service is today + 21 days.
@@ -244,72 +239,65 @@ Password for all: `oXbRiDgEhEaLtH@26`. Usernames are in the table in section 0.
 
 | Portal | Person | Notes |
 |---|---|---|
-| Provider | **Pine Tree front desk** | Main test user. Facility: Pine Tree Regional Medical Center (Maine) |
-| Provider | Pine Tree billing | Same facility, so sees the same cases |
-| Provider | Aloha front desk | Hawaii; Dr. Akana has **no fax number** |
-| Provider | Desert Sun front desk | Arizona (no daylight saving) |
-| Provider | Lakeshore intake | Illinois; facility enrollment **revoked** |
-| Provider | **Harbor front desk** | Rhode Island; a **Part A-only** facility |
-| Reviewer | **Marcus Lee, RN** | No conflicts |
-| Reviewer | **Dr. Priya Nair, MD** | **Treats Alice Whitaker** (cannot review her cases) |
-| Reviewer | Dr. Elena Rossi, MD | Treats Franklin Brooks (no login) |
-| Admin | **Ops Admin** | |
-| *(Member)* | Alice Whitaker, Robert Okafor | No portal and no password; admins see all member details (section 6). The member API still exists for a future member app |
+| Provider | **FACILITY-1 front desk** (`facility1.frontdesk`) | Main test user. Facility: FACILITY-1 (New York, Part A and Part B) |
+| Provider | FACILITY-1 billing | Same facility, so sees the same data |
+| Provider | **FACILITY-2 front desk** (`facility2.frontdesk`) | Hawaii; a **Part B-only** facility |
+| Reviewer | **REVIEWER-1** | No conflicts: can review anything |
+| Reviewer | **REVIEWER-2** | **Treats MEMBER-1A** (cannot see or decide that patient's cases) |
+| Reviewer | REVIEWER-3 | Treats MEMBER-2A |
+| Admin | **ADMIN-1**, ADMIN-2 | Two admins who see exactly the same data |
+| *(Member)* | MEMBER-1A ... MEMBER-2C | No portal and no password; admins see all member details (section 6) |
 
 ### 2.2 Facilities (each is enrolled in specific Medicare parts)
 
 | Facility | NPI | Medicare enrollment | State / time zone | Requesters |
 |---|---|---|---|---|
-| Pine Tree Regional Medical Center | `1000000012` | **Part A and Part B** (dual) | ME / New York | Dana Whitfield, Chris Landry |
-| Harbor Rehabilitation Hospital | `1000000053` | **Part A only** | RI / New York | Owen Fitch |
-| Aloha Surgery Center | `1000000020` | **Part B only** | HI / Honolulu | Leilani Kahale |
-| Desert Sun Neurology Clinic | `1000000038` | **Part B only** | AZ / Phoenix | Marcus Ibarra |
-| Lakeshore Home Health | `1000000046` | Part B, **revoked** | IL / Chicago | Priya Raman |
+| FACILITY-1 | `1000000012` | **Part A and Part B** (dual) | NY / New York | REQUESTER-1A, REQUESTER-1B |
+| FACILITY-2 | `1000000020` | **Part B only** | HI / Honolulu | REQUESTER-2A |
 
 ### 2.3 Physicians and what each one demonstrates
 
+In the app a physician always appears with a "Dr." prefix (**Dr. PHYSICIAN 1A**). The NPIs below are the ones printed in the provider portal's **Physicians** tab.
+
 | Physician | NPI | Part of (facility) | Fax | Medicare enrollment | Use it to demonstrate |
 |---|---|---|---|---|---|
-| Dr. Naomi Hartwell | `2000000010` | Pine Tree | 207-555-0140 | **Part B only** | Happy path for a **Part B** case |
-| Dr. Nadia Brennan | `2000000085` | Pine Tree | 207-555-0146 | **Part A only** | Happy path for a **Part A** case |
-| Dr. Samuel Boateng | `2000000028` | Pine Tree | 207-555-0141 | Part B **pending** | Physician not eligible |
-| Dr. Elias Marlowe | `2000000093` | Harbor | 401-555-0147 | **Part A only** | Part A at a Part A-only facility |
-| Dr. Kalani Akana | `2000000036` | Aloha | **(none)** | Part B only | Fax **fails**: no fax number; also "a physician of another facility" |
-| Dr. Rebecca Ortiz | `2000000044` | Desert Sun | 602-555-0142 | Part B only | Happy path in Arizona |
-| Dr. Victor Lindqvist | `2000000051` | Desert Sun | 602-555-0143 | Part B **ended 2025-11-25** | Enrollment expired |
-| Dr. Mei Zhang | `2000000069` | Lakeshore | 312-555-0144 | Part B only | (the facility is the problem) |
-| Dr. Arthur Penn | `2000000077` | **nobody** | 207-555-0145 | Part B only | Not part of any facility |
+| PHYSICIAN-1A | `2000000119` | FACILITY-1 | 212-555-0111 | **Part A and Part B** approved | Happy path for **either** part |
+| PHYSICIAN-1B | `2000000127` | FACILITY-1 | 212-555-0112 | **Part A only** | Part A happy path; refused for a Part B case |
+| PHYSICIAN-1C | `2000000135` | FACILITY-1 | 212-555-0113 | Part B **pending** | Physician not eligible (not verified yet) |
+| PHYSICIAN-2A | `2000000218` | FACILITY-2 | 808-555-0221 | Part B approved | Happy path at the Part B-only facility; also "a physician of another facility" when used at FACILITY-1 |
+| PHYSICIAN-2B | `2000000226` | FACILITY-2 | 808-555-0222 | Part B **ended a year ago** | Enrollment expired |
+| PHYSICIAN-2C | `2000000234` | FACILITY-2 | **(none)** | Part B approved | Fax **fails**: no fax number |
 
 **The rule (one sentence):** you choose the Medicare **part** for the case; then **both the facility and the physician must hold an approved enrollment in that part**
 on the date of service, **and the physician must be part of your facility**. Part A cases use *hospital outpatient*; Part B cases use *physician office, ambulatory surgery center or home*.
 
 Which combinations work (try them in the wizard; section 3.1 has the exact expected messages):
 
-| You sign in as (facility) | Physician (NPI) | Part A case | Part B case |
+| You sign in as (facility) | Physician | Part A case | Part B case |
 |---|---|---|---|
-| Pine Tree front desk | Hartwell `2000000010` | ✗ physician is Part B only | **✓** |
-| Pine Tree front desk | Brennan `2000000085` | **✓** | ✗ physician is Part A only |
-| Pine Tree front desk | Boateng `2000000028` | ✗ | ✗ enrollment pending |
-| Pine Tree front desk | **Akana `2000000036`** (works at Aloha) | ✗ **not part of Pine Tree** | ✗ **not part of Pine Tree** |
-| Harbor front desk | Marlowe `2000000093` | **✓** | ✗ facility **and** physician are Part A only |
-| Harbor front desk | Hartwell (works at Pine Tree) | ✗ not part of Harbor | ✗ not part of Harbor |
-| Aloha front desk | Akana | ✗ facility **and** physician are Part B only | **✓** |
-| Aloha front desk | **Hartwell** (works at Pine Tree) | ✗ **not part of Aloha** | ✗ **not part of Aloha** |
-| Desert Sun front desk | Ortiz `2000000044` | ✗ | **✓** |
-| Lakeshore intake | Zhang `2000000069` | ✗ | ✗ facility enrollment revoked |
+| FACILITY-1 front desk | 1A `2000000119` | **✓** | **✓** |
+| FACILITY-1 front desk | 1B `2000000127` | **✓** | ✗ physician is Part A only |
+| FACILITY-1 front desk | 1C `2000000135` | ✗ | ✗ enrollment pending |
+| FACILITY-1 front desk | **2A `2000000218`** (works at FACILITY-2) | ✗ **not part of FACILITY-1** | ✗ **not part of FACILITY-1** |
+| FACILITY-2 front desk | 2A `2000000218` | ✗ facility **and** physician are Part B only | **✓** |
+| FACILITY-2 front desk | 2B `2000000226` | ✗ | ✗ enrollment expired |
+| FACILITY-2 front desk | 2C `2000000234` | ✗ | **✓** (the missing fax matters later) |
+| FACILITY-2 front desk | **1A** (works at FACILITY-1) | ✗ **not part of FACILITY-2** | ✗ **not part of FACILITY-2** |
 
 ### 2.4 Members (patients)
 
+In the app a member appears as **MEMBER 1A** (first name MEMBER, last name 1A); you type the member number without a space (`MEMBER1A`). Coverage dates are relative to the day you seed; the dates below assume you seeded today (2026-11-25).
+
 | Member number | Name | Date of birth | Coverage | Linked to | Demonstrates |
 |---|---|---|---|---|---|
-| `1EG4TE5MK73` | Alice M Whitaker | 1948-03-14 | open-ended | Pine Tree, Harbor | Happy path; **Dr. Nair treats her** |
-| `2AB7CD9XY41` | Robert Okafor | 1951-09-02 | ends **2027-01-25** | Pine Tree, Desert Sun | Coverage end date (inclusive) |
-| `3QR2ST6UV58` | Carol J Nakamura | 1944-11-30 | open-ended | Aloha | Linked to a different facility |
-| `4WX9YZ1AB22` | Dmitri Volkov | 1957-06-21 | ended 2026-08-25 | Pine Tree | Coverage expired |
-| `5CD3EF8GH96` | Elena R Santos | 1949-01-08 | starts **2027-03-25** | Desert Sun | Coverage not started yet |
-| `6JK5MN2PQ07` | Franklin Brooks | 1953-04-17 | open-ended | Aloha, Desert Sun | **Dr. Rossi treats him** |
-| `7RS8TU4VW63` | Grace L Delacroix | 1946-08-25 | none | Pine Tree | Never covered |
-| `8XY1ZA6BC35` | Henry Aldridge | 1950-12-03 | open-ended | **nobody** | Not linked to any facility |
+| `MEMBER1A` | MEMBER 1A | 1948-03-14 | open-ended (started 2 years ago) | FACILITY-1 | Happy path; **REVIEWER-2 treats this patient** |
+| `MEMBER1B` | MEMBER 1B | 1951-09-02 | ends **2027-01-25** (two months out) | FACILITY-1 | Coverage end date (inclusive) |
+| `MEMBER1C` | MEMBER 1C | 1944-11-30 | none | FACILITY-1 | Never covered |
+| `MEMBER2A` | MEMBER 2A | 1953-04-17 | open-ended | FACILITY-2 | Happy path; **REVIEWER-3 treats this patient** |
+| `MEMBER2B` | MEMBER 2B | 1957-06-21 | ended **2026-08-25** (three months ago) | FACILITY-2 | Coverage expired |
+| `MEMBER2C` | MEMBER 2C | 1949-01-08 | starts **2027-03-25** (four months out) | FACILITY-2 | Coverage not started yet |
+
+Each member is linked to exactly one facility, so FACILITY-1 cannot see MEMBER2A ... MEMBER2C and FACILITY-2 cannot see MEMBER1A ... MEMBER1C.
 
 ### 2.5 Procedure codes and the diagnoses accepted for each
 
@@ -366,22 +354,24 @@ The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are th
 | `N39.3` | Stress urinary incontinence |
 | `G47.33` | Obstructive sleep apnea |
 
-### 2.6 The six demo cases after `make seed-showcase`
+### 2.6 No pre-made cases: the four cases the scenarios create
 
-| Case | Patient | Facility / physician | Procedures (primary first) · diagnosis | Date of service | Status | Reviewer | Letters | Why it exists |
-|---|---|---|---|---|---|---|---|---|
-| PA-00000001 | Alice Whitaker | Pine Tree / **Dr. Brennan** (**Part A**) | `22514`, `64493` · `M80.08XA` | 2026-12-16 | ready_for_review | unassigned | n/a | In the queue; Dr. Nair must **not** see it; the Part A demo case (the other five are Part B) |
-| PA-00000002 | Carol Nakamura | Aloha / Dr. Akana | `64483`, `64484` · `M54.16` | 2026-12-09 | ready_for_review | unassigned | n/a | In the queue for everyone |
-| PA-00000003 | Robert Okafor | Desert Sun / Dr. Ortiz | `64479` · `M54.12` | 2026-12-25 | ready_for_review | **Marcus Lee** (assigned by admin) | n/a | Assigned work; also a **duplicate-rule** example (pending) |
-| PA-00000004 | Robert Okafor | Pine Tree / Dr. Hartwell | `64483` · `M54.16` | **2026-12-05** | **affirm** | Dr. Rossi | **Sent**, fax delivered | Finished happy path; blocks new `64483` cases for Bob **today through 2026-12-05** |
-| PA-00000005 | Robert Okafor | Pine Tree / Dr. Hartwell | `62323`, `64484` · `M48.062` | **2026-12-07** | **non_affirm** | Marcus Lee | **HELD** | Try **Send letters**; blocks new `62323` / `64484` cases through 2026-12-07 (status shown as *ready for review* while held) |
-| PA-00000006 | Franklin Brooks | Aloha / Dr. Akana | `64493` · `M54.16` | 2026-12-04 | **dismissal** | Marcus Lee | Sent, **fax failed** (no fax number) | Failed delivery visible to admin; a **dismissal never blocks** a new case |
+`make seed` creates **no cases**. The first case you create is **PA-1000**, then PA-1001, PA-1002 ... (each case also gets a 15-character Submission ID). Sections 3.5 to 5 and 7 use the four cases below. After a fresh `make reset`, create them in this order with the wizard (section 3.1 to 3.4; the case in P3.1 is the first one):
+
+| Case | Created by | Physician / member | Codes · diagnosis | Notes | Final outcome (steps in sections 4 and 5) |
+|---|---|---|---|---|---|
+| **PA-1000** | `facility1.frontdesk` | PHYSICIAN-1A / MEMBER-1A | `64483` + additional `64484` · `M54.16`, Part B, physician office | Standard priority | **Affirm** (REVIEWER-1), letters then sent |
+| **PA-1001** | `facility2.frontdesk` | PHYSICIAN-2A / MEMBER-2A | `64483` · `M54.16`, Part B | **Expedited** priority | **Non-affirm** (REVIEWER-1) |
+| **PA-1002** | `facility1.frontdesk` | PHYSICIAN-1B / MEMBER-1B | `22514` · `M80.08XA`, **Part A**, hospital outpatient | Standard priority | **Dismissal** (REVIEWER-1) |
+| **PA-1003** | `facility2.frontdesk` | PHYSICIAN-2C / MEMBER-2A | `62323` · `M54.16`, Part B | The physician has **no fax number** | **Affirm**, then the fax fails |
+
+Then, **before section 4**, sign in as `admin1`, open **PA-1002** and assign it to REVIEWER-1 (A2.5). Leave the other three unassigned (do not assign PA-1000: section 4 uses it while it is unassigned). The reviewer tests depend on this: REVIEWER-2 treats MEMBER-1A so cannot see PA-1000; REVIEWER-3 treats MEMBER-2A so cannot see PA-1001 or PA-1003.
 
 ---
 
 ## 3. Provider portal
 
-Choose **Provider portal**, then the facility **Pine Tree Regional Medical Center** (as **Pine Tree front desk**). The top bar shows *Provider portal* and the facility's name; the page header shows its NPI and Medicare parts. Four tabs: **New request** (the wizard), **Cases**, **Physicians** and **Members**.
+Choose **Provider portal**, then the facility **FACILITY-1** (as **FACILITY-1 front desk**). The top bar shows *Provider portal* and the facility's name; the page header shows its NPI and Medicare parts. Four tabs: **New request** (the wizard), **Cases**, **Physicians** and **Members**.
 
 ```mermaid
 flowchart TD
@@ -419,8 +409,8 @@ flowchart TD
 
 | # | Try this | Expected |
 |---|---|---|
-| P0.1 | Click **Provider portal** | *Which facility are you working for?* with a card for each facility (Aloha, Desert Sun, Harbor, Lakeshore, Pine Tree …) and a dashed **Request a new facility** card. Nothing is shown about any facility beyond its name and state. |
-| P0.2 | Click **Aloha Surgery Center**, sign in as `aloha.frontdesk` | You are in Aloha's portal. The top bar shows *Aloha Surgery Center*. **Nothing from Pine Tree appears anywhere** (physicians: only Dr. Akana; members: only Aloha's). There is no facility switcher. |
+| P0.1 | Click **Provider portal** | *Which facility are you working for?* with a card for each facility (FACILITY-1, FACILITY-2) and a dashed **Request a new facility** card. Nothing is shown about any facility beyond its name and state. |
+| P0.2 | Click **FACILITY-2**, sign in as `facility2.frontdesk` | You are in FACILITY-2's portal. The top bar shows *FACILITY-2*. **Nothing from FACILITY-1 appears anywhere** (physicians: only PHYSICIAN 2A-2C; members: only MEMBER 2A-2C). There is no facility switcher. |
 | P0.3 | Click **Sign out** | Back to the three portal cards. To work for another facility you choose it and sign in with *its* account. |
 | P0.4 | **Provider portal → Request a new facility**: **Test NPI**, name `Maple Grove Orthopedics`, first staff `Maple front desk`, username `maple.frontdesk`, password `Passw0rd!x`, Part B with Medicare ID `FB900001` → **Send request for approval** | *Request received. … Nothing is set up until an admin approves.* **Back to facilities**: Maple Grove is **not** in the list, and `maple.frontdesk` cannot sign in anywhere yet. |
 | P0.5 | After the admin approves it (A10.1): **Provider portal** → *Maple Grove Orthopedics* → `maple.frontdesk` / `Passw0rd!x` | You are in; the page shows *Medicare Part B* and empty Physicians / Members tabs. |
@@ -439,7 +429,7 @@ flowchart TD
 |---|---|
 | **No back dates** | The date picker will not offer days before today (in the **facility's** time zone) or after today + 12 months. If you type a past date anyway, a red message appears and **Check eligibility** is disabled. The server enforces the same rule. |
 | **Typed details are really checked** | You may type any facility NPI or physician NPI. Wrong ones come back red with a reason, and **Next stays disabled**. |
-| **A physician must be part of YOUR facility** | A physician of another facility is refused: *The physician with NPI … is not part of Pine Tree Regional Medical Center and cannot be the rendering physician for this case.* Nothing else is revealed about them (no name, workplace or enrollments), even though they are a real physician. |
+| **A physician must be part of YOUR facility** | A physician of another facility is refused: *The physician with NPI … is not part of FACILITY-1 and cannot be the rendering physician for this case.* Nothing else is revealed about them (no name, workplace or enrollments), even though they are a real physician. |
 | **Part-specific providers** | You choose Part A or Part B. The facility **and** the physician must each hold an approved enrollment in **that** part. A Part B-only physician or facility cannot open a Part A case, and the reverse. The red message says which part they *do* hold ("enrolled in Part B only"). |
 | **Place must suit the part** | Part A → *Hospital outpatient* only. Part B → *Physician office / Ambulatory surgery center / Home*. Changing the part changes the place list. |
 | **A passing check expires the moment you edit anything** | Change the facility, physician, part, place or date after a green result and a yellow note appears (*You changed the details after the last check*), the result is hidden and **Next is disabled** until you check again. |
@@ -480,38 +470,34 @@ docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -c \
  "select kind, eligible, part_type, date_of_service, place_of_service, result->>'eligible' as shown_eligible, created_at from eligibility_checks order by created_at desc limit 3"
 ```
 
-*Sign in as **Pine Tree front desk** unless stated. Today = 2026-11-25. Default date of service is today + 21 days.*
+*Sign in as **FACILITY-1 front desk** unless stated. Today = 2026-11-25. Default date of service is today + 21 days.*
 
 | # | Try this | Expected |
 |---|---|---|
-| P1.1 | Physician NPI `2000000010` (Hartwell), part **B**, *Physician office*, default date → **Check eligibility** | Two green **Eligible** cards. Facility *Part B · Northeast MAC*; physician *Part B*. **Next** enabled. |
-| P1.2 | Physician `2000000085` (Brennan), part **A** (place becomes *Hospital outpatient*) | Eligible; both cards show **Part A**. |
-| P1.3 | Part **A** with Hartwell `2000000010` | Physician red: *No approved Medicare Part A enrollment … (enrolled in Part B only)*; facility stays green. **Next disabled.** |
-| P1.4 | Part **B** with Brennan `2000000085` | Physician red: *No approved Medicare Part B enrollment … (enrolled in Part A only)*. Next disabled. |
-| P1.5 | **F1 / P3 test.** Physician `2000000036` (Dr. Akana, who works at *Aloha*) | Physician red: *The physician with NPI 2000000036 is not part of Pine Tree Regional Medical Center and cannot be the rendering physician for this case.* No name, no enrollment shown. Facility green. **Next disabled.** |
-| P1.6 | Sign in as **Aloha front desk**, physician `2000000010` (Hartwell, who works at Pine Tree) | *… is not part of Aloha Surgery Center …* (the reverse direction). Next disabled. |
-| P1.7 | Sign in as **Harbor front desk** (Part A-only facility). Part **A** with `2000000093` (Marlowe) | Eligible. Switch to part **B** → facility **and** physician red (*enrolled in Part A only*). |
-| P1.8 | Sign in as **Aloha front desk**, part **A** with `2000000036` (Akana) | Facility red *(enrolled in Part B only)* **and** physician red. A Part B facility cannot open a Part A case. |
-| P1.9 | Sign in as **Aloha front desk**, part **B** with `2000000036` | Eligible (Aloha is Part B). |
-| P1.10 | Physician `2000000028` (Dr. Boateng) | Physician red: *… (status is 'pending')*. |
-| P1.11 | Physician `2000000077` (Dr. Penn, works nowhere) | *… is not part of Pine Tree Regional Medical Center …* |
-| P1.12 | Physician `1234567890` or `2000000010x` | *'…' is not a valid NPI (10 digits with a valid check digit).* Next disabled. |
-| P1.13 | A valid NPI that is not a physician of ours, e.g. `1000000012` in the physician box | *No physician with NPI … was found in our records.* |
-| P1.14 | Facility NPI `1000000020` (Aloha's) | Facility red: *This NPI is not your facility's NPI.* (no hint it belongs to Aloha) |
-| P1.15 | Facility NPI `1234567890` | *'1234567890' is not a valid NPI (10 digits with a valid check digit).* |
-| P1.16 | **Back dates.** Open the date picker | Days before **2026-11-25** are greyed out; nothing after **2027-11-25** can be chosen. |
-| P1.17 | Type `2020-01-01` into the date box | Red *Back dates are not allowed. Today at your facility is 2026-11-25; choose today or later.* **Check eligibility** disabled. Typing **today's date** is accepted. |
-| P1.18 | Switch the **Medicare part** and look at *Place of service* | Part **A** offers only *Hospital outpatient*; Part **B** offers *Physician office / Ambulatory surgery center / Home*. (Via Swagger, Part A with `physician_office` returns `PLACE_PART_MISMATCH`: *A Part A case cannot be performed at 'physician office'*.) |
-| P1.19 | Pass a check (P1.1), then change **anything** (physician NPI, part, place or date) | Yellow *You changed the details after the last check*, green cards disappear, **Next disabled** until you check again. Change it back and re-check to continue. |
-| P1.20 | Sign in as **Lakeshore intake**, Dr. Zhang `2000000069`, part B | Facility red: *… (status is 'revoked')*. |
-| P1.21 | Sign in as **Desert Sun front desk**, Dr. Lindqvist `2000000051`, part B | Physician red: *… (it does not cover the date of service)*. |
-| P1.22 | Look at `eligibility_checks` after the above | Every check is stored, failed ones too (`eligible = false`), each with its `part_type`. This is what support uses later. |
+| P1.1 | Physician NPI `2000000119` (PHYSICIAN-1A), part **B**, *Physician office*, default date → **Check eligibility** | Two green **Eligible** cards. Facility *Part B · Northeast MAC*; physician *Part B*. **Next** enabled. |
+| P1.2 | Same physician, part **A** (place becomes *Hospital outpatient*) | Eligible; both cards show **Part A** (PHYSICIAN-1A holds both parts). |
+| P1.3 | Physician `2000000127` (PHYSICIAN-1B), part **B** | Physician red: *No approved Medicare Part B enrollment … (enrolled in Part A only)*; facility stays green. **Next disabled.** With part **A** it is Eligible. |
+| P1.4 | Physician `2000000135` (PHYSICIAN-1C), part B | Physician red: *… (status is 'pending')*; the physician chip says *enrollment not verified*. Next disabled. |
+| P1.5 | **Affiliation test.** Physician `2000000218` (PHYSICIAN-2A, who works at *FACILITY-2*) | Physician red: *The physician with NPI 2000000218 is not part of FACILITY-1 and cannot be the rendering physician for this case.* No name, no enrollment shown. Facility green. **Next disabled.** |
+| P1.6 | Sign in as **FACILITY-2 front desk**, physician `2000000119` (PHYSICIAN-1A, who works at FACILITY-1) | *… is not part of FACILITY-2 …* (the reverse direction). Next disabled. |
+| P1.7 | Still as **FACILITY-2 front desk** (a Part B-only facility), part **A** with `2000000218` (PHYSICIAN-2A) | Facility red *(enrolled in Part B only)* **and** physician red. A Part B facility cannot open a Part A case. Switch to part **B**: Eligible. |
+| P1.8 | FACILITY-2, physician `2000000226` (PHYSICIAN-2B), part B | Physician red: *… (it does not cover the date of service)* (the enrollment expired a year ago). |
+| P1.9 | FACILITY-2, physician `2000000234` (PHYSICIAN-2C), part B | Eligible. (The missing fax number only matters when the letter is sent, section 5.6.) |
+| P1.10 | Physician `1234567890` or `2000000119x` | *'…' is not a valid NPI (10 digits with a valid check digit).* Next disabled. |
+| P1.11 | A valid NPI that is not a physician of ours, e.g. `1000000012` in the physician box | *No physician with NPI … was found in our records.* |
+| P1.12 | As FACILITY-1 front desk, facility NPI `1000000020` (FACILITY-2's) | Facility red: *This NPI is not your facility's NPI.* (no hint it belongs to FACILITY-2) |
+| P1.13 | Facility NPI `1234567890` | *'1234567890' is not a valid NPI (10 digits with a valid check digit).* |
+| P1.14 | **Back dates.** Open the date picker | Days before **2026-11-25** are greyed out; nothing after **2027-11-25** can be chosen. (At FACILITY-2 "today" is Hawaii's calendar date, which late in the evening can differ from yours.) |
+| P1.15 | Type `2020-01-01` into the date box | Red *Back dates are not allowed. Today at your facility is 2026-11-25; choose today or later.* **Check eligibility** disabled. Typing **today's date** is accepted. |
+| P1.16 | Switch the **Medicare part** and look at *Place of service* | Part **A** offers only *Hospital outpatient*; Part **B** offers *Physician office / Ambulatory surgery center / Home*. (Via Swagger, Part A with `physician_office` returns `PLACE_PART_MISMATCH`: *A Part A case cannot be performed at 'physician office'*.) |
+| P1.17 | Pass a check (P1.1), then change **anything** (physician NPI, part, place or date) | Yellow *You changed the details after the last check*, green cards disappear, **Next disabled** until you check again. Change it back and re-check to continue. |
+| P1.18 | Look at `eligibility_checks` after the above | Every check is stored, failed ones too (`eligible = false`), each with its `part_type`. This is what support uses later. |
 
 ### 3.2 Step 2: member eligibility
 
 **You see:** *Member number, First name, Last name, Date of birth*, a hint with demo members, button **Check member**. The date of service is the one from step 1.
 
-**You do:** `1EG4TE5MK73`, Alice, Whitaker, 1948-03-14 → **Check member**.
+**You do:** `MEMBER1A`, MEMBER, 1A, 1948-03-14 → **Check member**.
 
 **Backend** (`POST /v1/provider/eligibility/member`): find the member by number **among patients linked to your facility**; require first name, last name and
 date of birth to match; then look for a coverage period containing the date of service (start and end both inclusive).
@@ -521,18 +507,17 @@ deliberately not saved** in `request` (less PHI at rest).
 
 | # | Try this | Expected |
 |---|---|---|
-| P2.1 | Alice's details (above) | Green **Eligible**: *Alice M Whitaker · 1EG4TE5MK73 · DOB 1948-03-14*; *Oxbridge Medicare Advantage PPO · active · 2024-11-25 → open*. |
+| P2.1 | MEMBER 1A's details (above) | Green **Eligible**: *MEMBER 1A · MEMBER1A · DOB 1948-03-14*; the plan name, *active*, and the coverage dates (started two years ago, no end date). |
 | P2.2 | Same but DOB 1948-03-15 | Red: *No member matching this member number, name and date of birth is linked to your facility.* |
 | P2.3 | Number `DOES-NOT-EXIST` | **Same message** as P2.2 (nobody can probe which numbers exist). |
-| P2.4 | Carol Nakamura `3QR2ST6UV58` (belongs to Aloha) | **Same message** (not your patient). |
-| P2.5 | Henry Aldridge `8XY1ZA6BC35` (linked to nobody) | **Same message.** |
-| P2.6 | Dmitri Volkov `4WX9YZ1AB22`, 1957-06-21 | *The member has no active coverage on …* (his coverage ended 2026-08-25). |
-| P2.7 | Grace Delacroix `7RS8TU4VW63`, 1946-08-25 | No active coverage (none on file). |
-| P2.8 | Go **Back**, set date of service **2027-01-25**, re-check step 1; then Robert Okafor `2AB7CD9XY41`, 1951-09-02 | **Eligible**: coverage end date is inclusive. |
-| P2.9 | Same, but date **2027-01-26** | **Not eligible**: no coverage on 2027-01-26. |
-| P2.10 | Desert Sun front desk, Elena Santos `5CD3EF8GH96`, 1949-01-08, date **2026-12-15** | No active coverage (starts 2027-03-25). With date **2027-04-01** → eligible. |
-| P2.11 | Re-run step 1 after a good step 2 | The step-2 result is cleared; you must re-check the member (the two checks must share one date of service). |
-| P2.12 | After a green member result, change the first name, date of birth or any member field | Yellow *You changed the details after the last check*; **Next disabled** until you click **Check member** again. |
+| P2.4 | `MEMBER2A`, MEMBER, 2A, 1953-04-17 (FACILITY-2's patient, with the right details) | **Same message** (not your patient). |
+| P2.5 | `MEMBER1C`, MEMBER, 1C, 1944-11-30 | *The member has no active coverage on …* (none on file). |
+| P2.6 | Sign in as **FACILITY-2 front desk**, `MEMBER2B`, MEMBER, 2B, 1957-06-21 | *The member has no active coverage on …* (his coverage ended three months ago). `MEMBER2A`, 1953-04-17 is Eligible. |
+| P2.7 | As FACILITY-1: go **Back**, set the date of service to MEMBER-1B's coverage end date (2027-01-25 if you seeded today; the dates are shown after a check), re-check step 1; then `MEMBER1B`, MEMBER, 1B, 1951-09-02 | **Eligible**: the coverage end date is inclusive. |
+| P2.8 | Same, but the day after (2027-01-26) | **Not eligible**: no coverage on that date. |
+| P2.9 | FACILITY-2, `MEMBER2C`, MEMBER, 2C, 1949-01-08, default date | No active coverage (starts 2027-03-25). With a date of service after the start (e.g. **2027-04-01**) → eligible. |
+| P2.10 | Re-run step 1 after a good step 2 | The step-2 result is cleared; you must re-check the member (the two checks must share one date of service). |
+| P2.11 | After a green member result, change the first name, date of birth or any member field | Yellow *You changed the details after the last check*; **Next disabled** until you click **Check member** again. |
 
 ### 3.3 Step 3: clinical details
 
@@ -589,7 +574,7 @@ The Medicare part and both enrollments come from the step-1 check, so a Part B e
 
 | Table | What is written | Example |
 |---|---|---|
-| `cases` | `id`, `case_number` (from a sequence), `case_name`, `status='ready_for_review'`, `utn=NULL` | `PA-00000007`, *Whitaker, Alice \| 64483 \| DOS 2026-12-15* |
+| `cases` | `id`, `case_number` (from a sequence), `case_name`, `status='ready_for_review'`, `utn=NULL` | `PA-1000`, *1A, MEMBER \| 64483 \| DOS 2026-12-16* |
 | `case_metadata` | **The fact table**: `facility_id`, `physician_id`, `facility_enrollment_id`, `physician_enrollment_id`, `member_id`, `requester_id`, `document_id`, `provider_check_id`, `member_check_id`, `diagnosis_code`, `date_of_service`, `place_of_service`, **`part_type`**, `submitted_by`, `clinical_note`. Assignment and decision columns are empty. | one row, 1:1 with the case |
 | `case_procedures` | One row per CPT/HCPCS: `line_number`, `is_primary`, `code`, `units`, decision empty | line 1 `64483` primary ×1; line 2 `64484` ×1 |
 | `audit_events` | `action='created'`, actor, role, time, `tracking_id` | |
@@ -608,7 +593,7 @@ $Q "select action, actor_role, to_status, occurred_at from audit_events where ca
 
 | # | Try this | Expected |
 |---|---|---|
-| P3.1 | Alice (steps 1-2 as before), primary `64483`, diagnosis `M54.16`, **+ Add additional CPT** `64484`, requester, any PDF → **Create case** | Green banner *Case PA-… created. Status: Ready for review.* The case appears in the list below. |
+| P3.1 | MEMBER 1A with PHYSICIAN-1A (steps 1-2 as before), primary `64483`, diagnosis `M54.16`, **+ Add additional CPT** `64484`, requester, any PDF → **Create case** | Green banner *Case PA-… created. Status: Ready for review.* In a freshly reset database this is **PA-1000** (section 2.6). The case appears in the list below. |
 | P3.2 | Primary `64483` with **31** units | Red box: `primary_procedure.units` *units is 31; it must be between 1 and 30.* with a fix. Back → fix → Create works (checks not used up). |
 | P3.3 | Add `99213` as an **additional** code | *99213 does not require prior authorization.* (As the *primary* code the wizard offers no diagnoses, so you cannot continue.) |
 | P3.4 | Add `12345` as an **additional** code | *12345 is not in the plan's procedure list.* |
@@ -646,11 +631,13 @@ The tab opens on a **list** (case, patient, **physician**, procedures, date of s
 sections **Request** (facility and NPI, rendering physician and NPI, patient, **created by** and when, requester, **date of service**, **place of service**, Medicare part, diagnosis), **Procedures** (with each decision once the letters are sent), **Review and decision** (status, final decision and UTN,
 **reviewed by**, letters), **Attached document** (the PDF, **Open PDF**), **Timeline** (submitted → decision → letters sent) and the provider letter. Until an admin sends the letters the page shows *Ready for review* with no outcome, UTN, reviewer or decision step, and searching by a UTN finds nothing.
 
+*These tests need the four cases from section 2.6, decided and (where stated) with letters sent: do sections 4 and 5 first, or come back here afterwards.*
+
 | # | Try this | Expected |
 |---|---|---|
-| P4.9 | **Cases** tab: **All physicians** → *Dr. Nadia Brennan* | Only PA-00000001. *Dr. Naomi Hartwell* shows PA-4 and PA-5. Clearing it shows all three. Typing `Okafor` in the search narrows to his cases. |
-| P4.10 | Click **PA-00000004** | A details page: Pine Tree Regional Medical Center (NPI), Dr. Naomi Hartwell (NPI), Robert Okafor (member number, date of birth), *Created by Pine Tree front desk*, place of service *physician office*, date of service, Part B, diagnosis; the procedure with **Affirm**; *Reviewed by Dr. Elena Rossi*; the PDF with **Open PDF**; a timeline ending in *Letters sent to provider and member*; the letter. **All cases** returns to the list. |
-| P4.11 | Open **PA-00000005** (letters held) | *Ready for review*; no UTN, no reviewer, no decision in the timeline (only *Case submitted*). |
+| P4.9 | **Cases** tab: **All physicians** → *Dr. PHYSICIAN 1A* | Only PA-1000. *Dr. PHYSICIAN 1B* shows only PA-1002. Clearing it shows both. Typing `1A, MEMBER` in the search narrows to MEMBER 1A's cases. |
+| P4.10 | Click **PA-1000** (after its letters are sent) | A details page: FACILITY-1 (NPI), Dr. PHYSICIAN 1A (NPI), MEMBER 1A (member number, date of birth), *Created by FACILITY-1 front desk*, place of service *physician office*, date of service, Part B, diagnosis `M54.16`; the procedures with **Affirm**; *Reviewed by REVIEWER-1*; the PDF with **Open PDF**; a timeline ending in *Letters sent to provider and member*; the letter. **All cases** returns to the list. |
+| P4.11 | Open **PA-1002** while its letters are still held | *Ready for review*; no UTN, no reviewer, no decision in the timeline (only *Case submitted*). |
 
 
 **You see:** table (*Case, Patient, Procedures, Service date, Status, UTN*). Click a row for the detail: case name, physician, requester, procedure table (code, description,
@@ -663,11 +650,11 @@ units, decision, reason), **Open PDF**, and the **Letter** once released.
 
 | # | Try this | Expected |
 |---|---|---|
-| P4.1 | Open PA-00000004 (affirmed and sent) | Status **Affirm**, a UTN (`UT26…`), both procedure rows **Affirm**, a letter with tracking ID and a green **Faxed to 207-555-0140** badge, **Download PDF** button. |
-| P4.2 | Open PA-00000005 (decided but **held**) | Status shows **Ready for review**, UTN `—`, no letter. After the admin sends the letters (A5.x), refresh: **Non-affirm**, UTN, per-line reasons, letter. |
+| P4.1 | Open PA-1000 (affirmed and sent) | Status **Affirm**, a UTN (`UT26…`), both procedure rows (`64483`, `64484`) **Affirm**, a letter with tracking ID and a green **Faxed to 212-555-0111** badge, **Download PDF** button. |
+| P4.2 | Sign in as **FACILITY-2 front desk** and open PA-1001 (non-affirmed but **held**) | Status shows **Ready for review**, UTN `—`, no letter. After the admin sends the letters (A4.x), refresh: **Non-affirm**, UTN, the line's reason, letter. |
 | P4.3 | Click **Download PDF** on a letter | A file `letter-LTR-26….pdf` downloads; it contains the tracking ID and UTN. |
-| P4.4 | Sign in as **Pine Tree billing** | Same list as *Pine Tree front desk* (facility-level visibility). |
-| P4.5 | Sign in as **Aloha front desk** | Sees only Aloha's cases (PA-2 and PA-6); never Pine Tree's. |
+| P4.4 | Sign in as **FACILITY-1 billing** | Same list as *FACILITY-1 front desk* (facility-level visibility). |
+| P4.5 | Sign in as **FACILITY-2 front desk** | Sees only FACILITY-2's cases (PA-1001 and PA-1003); never FACILITY-1's. |
 | P4.6 | **Open PDF** on a case | The uploaded PDF opens in a new tab. |
 
 ---
@@ -696,21 +683,21 @@ facility + physician + member means two simultaneous submissions cannot both sli
 * A case that is decided but whose letters are **still held** blocks too, but the message calls it *ready for review* and never reveals the outcome before the admin sends the letters.
 * The window starts **today**, not when the earlier case was created, and ends on the earlier case's **date of service, inclusive**. A decided case whose date of service is already past blocks nothing.
 
-*Sign in as **Pine Tree front desk** unless stated. Today = 2026-11-25. Use the demo cases in section 2.6.*
+*Sign in as **FACILITY-1 front desk** unless stated. Today = 2026-11-25. These tests use the cases from section 2.6; the dates assume PA-1000 was created with the default date of service (2026-12-16).*
 
 | # | Try this | Expected |
 |---|---|---|
-| P5.1 | Create a case for **Alice**, Dr. Hartwell (`2000000010`), primary `64483` + `M54.16`, date 2026-12-20. Then start another wizard run for **Alice**, same physician, primary `64483`, date **2027-02-10** | At step 3 a red box: *Case PA-… for the same patient, physician and CPT 64483 is still ready for review (date of service 2026-12-20). A second case cannot be created until it is decided.* **Next disabled.** The date does not matter. |
+| P5.1 | With PA-1000 ready for review (FACILITY-1, PHYSICIAN-1A, MEMBER-1A, `64483`), start another wizard run for **MEMBER 1A**, same physician, primary `64483`, **any** date | At step 3 a red box: *Case PA-1000 for the same patient, physician and CPT 64483 is still ready for review (date of service …). A second case cannot be created until it is decided.* **Next disabled.** The date does not matter. |
 | P5.2 | In that second run change the primary CPT to `62323` | The warning disappears (no CPT in common). |
-| P5.3 | Same run: keep `62323` as primary but add `64483` as an **additional** code | Warning again: any shared CPT counts. |
-| P5.4 | **Robert Okafor** `2AB7CD9XY41` (1951-09-02), Dr. Hartwell, date **2026-12-02**, primary `64483` | Red box: *Case PA-00000004 (status affirm) already covers CPT 64483 for this patient and physician through 2026-12-05. A new case cannot have a date of service from today (2026-11-25) through 2026-12-05.* Fix: *Choose a date of service after 2026-12-05.* Next disabled. |
-| P5.5 | Same, date **2026-11-25** (today) and **2026-12-05** (the earlier date itself) | Both blocked: the window is inclusive at both ends. |
-| P5.6 | Same, date **2026-12-06** | **Not blocked** (the day after the covered period). |
-| P5.7 | Robert, Dr. Hartwell, primary `62323`, date **2026-12-06** | Blocked by **PA-00000005** (non-affirmed but letters still held): the message says *status ready for review*, **not** non-affirm. Date 2026-12-08 is allowed. |
-| P5.8 | **Alice**, Dr. Hartwell, primary `64483` | Not blocked by Bob's cases: a different member. |
-| P5.9 | Sign in as **Desert Sun front desk**, Robert, Dr. Ortiz (`2000000044`), primary `64479`, any date | Blocked by **PA-00000003** (ready for review). With primary `62323` it is allowed. |
-| P5.10 | Robert at **Pine Tree** with primary `64479` | Not blocked: PA-00000003 belongs to another facility and physician. |
-| P5.11 | Sign in as **Aloha front desk**, **Franklin Brooks** `6JK5MN2PQ07` (1953-04-17), Dr. Akana (`2000000036`), primary `64493`, any date | **Not blocked**: PA-00000006 for the same patient, physician and CPT was **dismissed**. |
+| P5.3 | Same run: keep `62323` as primary but add `64483` as an **additional** code; or use PA-1000's additional code `64484` as the new primary | Warning again: any shared CPT counts, so a case cannot be split to dodge the rule. |
+| P5.4 | After PA-1000 is **affirmed and its letters sent**: MEMBER 1A, PHYSICIAN-1A, primary `64483`, date **2026-12-10** | Red box: *Case PA-1000 (status affirm) already covers CPT 64483 for this patient and physician through 2026-12-16. A new case cannot have a date of service from today (2026-11-25) through 2026-12-16.* Fix: *Choose a date of service after 2026-12-16.* Next disabled. |
+| P5.5 | Same, date **2026-11-25** (today) and **2026-12-16** (the earlier date itself) | Both blocked: the window is inclusive at both ends. |
+| P5.6 | Same, date **2026-12-17** | **Not blocked** (the day after the covered period). |
+| P5.7 | Sign in as **FACILITY-2 front desk**: MEMBER 2A, PHYSICIAN-2A, primary `64483`, with PA-1001 decided (non-affirm) but its letters still **held** | Blocked by **PA-1001**: the message says *status ready for review*, **not** non-affirm (the outcome is not leaked before the admin sends the letters). |
+| P5.8 | FACILITY-1: **MEMBER 1B**, PHYSICIAN-1A, primary `64483` | Not blocked by PA-1000: a different member. |
+| P5.9 | FACILITY-1: MEMBER 1A, **PHYSICIAN-1B**, part A, hospital outpatient, primary `64483` | Not blocked: the physician is part of the combination. |
+| P5.10 | Admin → Members → add `MEMBER1A` (MEMBER, 1A, 1948-03-14) to **FACILITY-2** (links the existing patient). Then FACILITY-2 creates a `64483` case for MEMBER 1A with PHYSICIAN-2A | Not blocked: FACILITY-1's case for the same patient does not block another facility. |
+| P5.11 | After PA-1002 is **dismissed**: FACILITY-1, PHYSICIAN-1B (part A), MEMBER 1B, primary `22514`, any date | **Not blocked**: a dismissal never blocks. The new case is a **Resubmission**; its Case card says *resubmission of PA-1002*. |
 | P5.12 | In Swagger call `POST /v1/provider/cases/precheck` with the two check ids and `procedure_codes` | `{"ok": false, "problems": [...]}` listing the same conflicts; nothing is created or used up. |
 | P5.13 | In Swagger, try to create the duplicate anyway (skip the UI) | 422 with the same `DUPLICATE_CASE_IN_REVIEW` / `DATE_COVERED_BY_EXISTING_CASE` error: the rule is enforced by the server, not just the UI. |
 | P5.14 | After the admin and reviewer decide your new case as affirm | The window rule now applies instead: no new case for those CPTs from today through that case's date of service. |
@@ -752,28 +739,28 @@ flowchart TD
 at the facility, who decided and when, and a rejection reason) with the Medicare details in `provider_enrollments` (`pending` until admin approves). For members: `members`, `coverages` and `facility_patients` (`approved_by_kind` facility or physician,
 `approved_by_physician_id`, who/when). The database checks that the approving physician belongs to the same facility and that a case can only be inserted for an *approved* physician. Every step writes a `registry_events` row (no patient names).
 
-*Sign in as **Pine Tree front desk**. **Test NPI** / **Test ID** fill in valid-looking identifiers.*
+*Sign in as **FACILITY-1 front desk**. **Test NPI** / **Test ID** fill in valid-looking identifiers.*
 
 | # | Try this | Expected |
 |---|---|---|
-| P6.1 | **Physicians** tab → **Test NPI**, first name `Ana`, last name `Delgado`, fax `2075550199`; tick **Part A** and **Part B**, enter Medicare IDs `PA900001` and `PB900001` → **Request physician** | A toast. The row shows a yellow **Needs your approval** badge and *Requested: Part A + Part B*, with an **Approve** button. Fax is normalised to `207-555-0199`. |
+| P6.1 | **Physicians** tab → **Test NPI**, first name `Ana`, last name `Delgado`, fax `2125550199`; tick **Part A** and **Part B**, enter Medicare IDs `PA900001` and `PB900001` → **Request physician** | A toast. The row shows a yellow **Needs your approval** badge and *Requested: Part A + Part B*, with an **Approve** button. Fax is normalised to `212-555-0199`. |
 | P6.2 | **New request** tab → type her NPI → **Check eligibility** | Physician red: *Dr. Ana Delgado … is waiting for your facility to approve them, so cannot be the rendering physician yet.* She is also not among the physician chips. |
 | P6.3 | **Physicians** tab → **Approve** on her row | Toast; the badge becomes **Awaiting operations approval**. The Approve button is gone. Step 1 now says *waiting for approval by the plan's operations team*. |
-| P6.4 | Sign in as **Ops Admin** → Registry → **Physician approvals** (section 5.8, A9.1-A9.2) → **Approve physician** | Toast *…Their Medicare enrollment is now verified*. |
-| P6.5 | Back as **Pine Tree front desk** → New request → her NPI → **Check eligibility** | Physician **Eligible** (Part A and B). She is now in the chips and the dropdown. |
+| P6.4 | Sign in as **ADMIN-1** → Registry → **Physician approvals** (section 5.8, A9.1-A9.2) → **Approve physician** | Toast *…Their Medicare enrollment is now verified*. |
+| P6.5 | Back as **FACILITY-1 front desk** → New request → her NPI → **Check eligibility** | Physician **Eligible** (Part A and B). She is now in the chips and the dropdown. |
 | P6.6 | **Members** tab → **Test ID**, first name `Ingrid`, last name `Solberg`, date of birth `1955-02-11`. Plan and start date are pre-filled. **Approved by**: leave *The facility (me)*, or pick a physician. → **Add and approve member** | Toast *…approved by …*. The row shows **Coverage verified** and the **Approved by** name. No admin step. In New request step 2 she is **Eligible** straight away (use her number, name and date of birth). |
 | P6.7 | In **Approved by** open the list | *The facility (me)* plus your facility's **approved** physicians only. A physician who is still waiting for approval, or a physician of another facility, is not offered (and the server refuses them too, with a message under the field). |
-| P6.8 | Add another member with the **same member number** | Red message *That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.* Nothing about the other member is shown. Try `1EG4TE5MK73` (another facility's patient) for the same message. |
+| P6.8 | Add another member with the **same member number** | Red message *That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.* Nothing about the other member is shown. Try `MEMBER2A` (another facility's patient) for the same message. |
 | P6.9 | Member number `ab`; first name `R2D2`; date of birth in the future; an end date before the start date | A red message **under the field** each time. |
-| P6.10 | Physician NPI `1234567890`, or an existing one such as `2000000036` (Dr. Akana, Aloha's); or no Part ticked / no Medicare ID | `1234567890`: *not a valid NPI…*; `2000000036`: *A physician with this NPI is already registered. Ask the plan's operations team to add them to your facility.* (no name leaked); the button stays disabled until a Medicare ID is given for each ticked part. |
-| P6.11 | Sign in as **Aloha front desk** → Physicians / Members | Aloha never sees Pine Tree's people or requests (own facility only). **Pine Tree billing** (same facility) does see them and may approve a request. |
+| P6.10 | Physician NPI `1234567890`, or an existing one such as `2000000218` (PHYSICIAN-2A, FACILITY-2's); or no Part ticked / no Medicare ID | `1234567890`: *not a valid NPI…*; `2000000218`: *A physician with this NPI is already registered. Ask the plan's operations team to add them to your facility.* (no name leaked); the button stays disabled until a Medicare ID is given for each ticked part. |
+| P6.11 | Sign in as **FACILITY-2 front desk** → Physicians / Members | FACILITY-2 never sees FACILITY-1's people or requests (own facility only). **FACILITY-1 billing** (same facility) does see them and may approve a request. |
 | P6.12 | Use a reviewer or member token (`backend/scripts/mint_token`) in Swagger on `POST /v1/provider/members` or `.../physicians/{id}/approve` | **403**. Reviewers and members cannot add or approve anyone. |
 
 ---
 
 ## 4. Reviewer portal
 
-Sign in as **Marcus Lee, RN**. Header shows *Reviewer portal*. Two tabs: **My cases (n)** and **Queue (n)**, a table, and a detail card when you click a row.
+Sign in as **REVIEWER-1**. Header shows *Reviewer portal*. Two tabs: **My cases (n)** and **Queue (n)**, a table, and a detail card when you click a row. (The tests below use the four cases from section 2.6, with PA-1002 assigned to REVIEWER-1.)
 
 ```mermaid
 flowchart TD
@@ -799,7 +786,7 @@ Clicking a case opens the same **details page** as the provider portal plus the 
 
 | # | Try this | Expected |
 |---|---|---|
-| R0.1 | **Queue** → **All physicians** → *Dr. Naomi Hartwell* | Only her unassigned cases. Dr. Nair's queue never offers Alice's physician options (she treats Alice). |
+| R0.1 | As `reviewer1`: **Queue** → **All physicians** → *Dr. PHYSICIAN 1A* | Only that physician's unassigned cases. As `reviewer2` (who treats MEMBER-1A) the filter never offers Dr. PHYSICIAN 1A, because that physician appears only on MEMBER-1A's case. |
 | R0.2 | **My cases** → click a case | *Back to the list*, Request / Procedures / Review and decision / Attached document / Timeline, then the decision panel (if it is yours and undecided). |
 
 ### 4.1 Lists and detail
@@ -812,12 +799,12 @@ Backend: `GET /v1/reviewer/queue`, `GET /v1/reviewer/cases`, `GET /v1/reviewer/c
 
 | # | Try this (sign in as…) | Expected |
 |---|---|---|
-| R1.1 | **Marcus Lee** | **Queue (2)**: PA-00000001, PA-00000002. **My cases (3)**: PA-00000003 (assigned), PA-00000005, PA-00000006 (decided). |
-| R1.2 | **Dr. Priya Nair** | **Queue (1)**: only PA-00000002. **PA-00000001 (Alice) is not there** because Dr. Nair treats Alice. |
-| R1.3 | In Swagger (`/docs`, Authorize with Nair's token from `cd backend && .venv/bin/python -m scripts.mint_token reviewer_nair`) call `GET /v1/reviewer/cases/{PA-1 id}` and `POST …/claim` | Both **404** (she is never told the case exists). |
-| R1.4 | **Dr. Elena Rossi** | Queue (2): PA-1, PA-2. My cases (1): PA-00000004 (already affirmed). |
-| R1.5 | Marcus Lee → open PA-00000001 → **Open PDF** | The PDF opens (reviewers may read the PDF of cases they can take). |
-| R1.6 | Rossi tries to open a case Lee has claimed (via API) | 404. Assigned work is private to its reviewer (admins excepted). |
+| R1.1 | **REVIEWER-1** | **Queue (3)**: PA-1000, PA-1001, PA-1003. **My cases (1)**: PA-1002 (assigned by the admin). |
+| R1.2 | **REVIEWER-2** | **Queue (2)**: PA-1001 and PA-1003. **PA-1000 (MEMBER-1A) is not there** because REVIEWER-2 treats MEMBER-1A, although it is unassigned. |
+| R1.3 | In Swagger (`/docs`, Authorize with REVIEWER-2's token from `cd backend && .venv/bin/python -m scripts.mint_token reviewer2`) call `GET /v1/reviewer/cases/{PA-1000 id}` and `POST …/claim` | Both **404** (the reviewer is never told the case exists). |
+| R1.4 | **REVIEWER-3** | **Queue (1)**: PA-1000. **PA-1001 and PA-1003 are not there** (REVIEWER-3 treats MEMBER-2A). |
+| R1.5 | REVIEWER-1 → open PA-1000 → **Open PDF** | The PDF opens (reviewers may read the PDF of cases they can take). |
+| R1.6 | REVIEWER-3 tries to open PA-1002 (assigned to REVIEWER-1, via API) | 404. Assigned work is private to its reviewer (admins excepted). |
 
 ### 4.2 Claim
 
@@ -829,10 +816,10 @@ row change, so only one wins.
 
 | # | Try this | Expected |
 |---|---|---|
-| R2.1 | Lee claims PA-00000001 | Case moves from Queue to **My cases**; the Decision panel appears. Admin portal now shows Lee as its reviewer. |
-| R2.2 | Open two browser windows (normal + private), Lee in one and Rossi in the other, both open PA-00000002, click **Claim** one after the other | The first succeeds. The second shows **This case is no longer in the queue.** (automated test `test_two_reviewers_racing…` proves it with real simultaneous requests) |
-| R2.3 | Lee clicks *Claim* again on his own case via API | Succeeds, no change, no second audit row (idempotent). |
-| R2.4 | In the DB: `select action, actor_role from audit_events order by id desc limit 3` | A `claimed` row for Lee. |
+| R2.1 | REVIEWER-1 claims PA-1001 | Case moves from Queue to **My cases**; the Decision panel appears. Admin portal now shows REVIEWER-1 as its reviewer. |
+| R2.2 | Open two browser windows (normal + private), REVIEWER-1 in one and REVIEWER-2 in the other, both open PA-1003, click **Claim** one after the other | The first succeeds. The second shows **This case is no longer in the queue.** (automated test `test_two_reviewers_racing…` proves it with real simultaneous requests). Whoever won decides PA-1003 later; either may. |
+| R2.3 | REVIEWER-1 clicks *Claim* again on a case they already own, via API | Succeeds, no change, no second audit row (idempotent). |
+| R2.4 | In the DB: `select action, actor_role from audit_events order by id desc limit 3` | A `claimed` row for REVIEWER-1. |
 
 ### 4.3 The decision panel
 
@@ -878,14 +865,14 @@ reason code and text; `decided_by` must be the assigned reviewer; a decided case
 
 | # | Try this | Expected |
 |---|---|---|
-| R3.1 | Lee: PA-00000003 → **Affirm** → *Submit final decision* | Status **Affirm**, UTN shown (`UT26…`), both lines **Affirm**. Decision panel disappears. Line: *Letters are on hold until an admin approves sending them.* Both letters shown below, each with a tracking ID (`LTR-26…`). |
-| R3.2 | Lee: PA-00000001 (claim first) → **Non-affirm**: leave both lines Affirm → submit | Red: *decision=non_affirm but every procedure is affirmed. Use decision=affirm, or non-affirm at least one procedure.* |
-| R3.3 | Same, set one line to **Non-affirm** and leave its reason empty | Red: *A non-affirmed procedure needs a reason.* (names the line) |
-| R3.4 | Same with a reason | Status **Non-affirm**, UTN issued, one line Affirm, one Non-affirm with its reason. **Provider letter shows the reason; member letter does not.** |
-| R3.5 | **Dismiss**: pick *Insufficient documentation*, leave details empty | Red: *A dismissal needs a written reason; it is printed in the letters.* |
+| R3.1 | REVIEWER-1: PA-1000 (claim it first) → **Affirm** → *Submit final decision*. Do the same for PA-1003 (as whoever claimed it in R2.2) | Status **Affirm**, UTN shown (`UT26…`), both lines **Affirm**. Decision panel disappears. Line: *Letters are on hold until an admin approves sending them.* Both letters shown below, each with a tracking ID (`LTR-26…`). |
+| R3.2 | REVIEWER-1: PA-1001 (claimed in R2.1) → **Non-affirm**: leave the line on Affirm → submit | Red: *decision=non_affirm but every procedure is affirmed. Use decision=affirm, or non-affirm at least one procedure.* |
+| R3.3 | Same, set the line to **Non-affirm** and leave its reason empty | Red: *A non-affirmed procedure needs a reason.* (names the line) |
+| R3.4 | Same with a reason | Status **Non-affirm**, UTN issued, the line **Non-affirm** with its reason. **Provider letter shows the reason; member letter does not.** |
+| R3.5 | **Dismiss** PA-1002 (assigned to REVIEWER-1): pick *Insufficient documentation*, leave details empty | Red: *A dismissal needs a written reason; it is printed in the letters.* |
 | R3.6 | Dismiss with details | Status **Dismissal**, **UTN —** (none), both letters contain the reason; no per-line decisions. |
-| R3.7 | Try to decide an already-decided case (via Swagger) | 409 *This case has already been decided; decisions are final.* |
-| R3.8 | Try to decide an unclaimed case (via Swagger as Lee) | 409 *Claim this case…* |
+| R3.7 | Try to decide an already-decided case (via Swagger, or a second tab with a stale panel) | 409 *This case has already been decided; decisions are final.* |
+| R3.8 | Try to decide an unclaimed case via Swagger as REVIEWER-1 (do this before R2.2, while PA-1003 is still in the Queue) | 409 *Claim this case…* |
 | R3.9 | Look at the audit trail in the DB: `select action, details from audit_events order by id desc limit 1` | `decided` with decision, UTN, per-line results, and both `letters` tracking IDs. |
 | R3.10 | Conflict of interest at decision time (automated test `test_conflict_is_rechecked_at_decision_time`) | Insert a `reviewer_patient_relationships` row for the assigned reviewer, then decide: **403 CONFLICT_OF_INTEREST**. |
 | R3.11 | Try in SQL: `update cases set status='affirm' where status='ready_for_review'` | Rejected by the database: *case status must match the decision recorded in case_metadata*. |
@@ -894,7 +881,7 @@ reason code and text; `decided_by` must be the assigned reviewer; a decided case
 
 ## 5. Admin portal
 
-Sign in as **Ops Admin**. The page header says *Operations*. Six tabs:
+Sign in as **ADMIN-1**. The page header says *Operations*. Six tabs:
 
 | Tab | What is in it |
 |---|---|
@@ -907,7 +894,7 @@ Sign in as **Ops Admin**. The page header says *Operations*. Six tabs:
 
 ```mermaid
 flowchart TD
-  S["Sign in as Ops Admin"] --> OV["Overview: counters, workload, attention list"]
+  S["Sign in as an admin"] --> OV["Overview: counters, workload, attention list"]
   OV --> CA["Cases tab: table + search + filters"]
   CA -->|"click a row"| DET["Case detail"]
   DET --> ASG{"Not decided?"}
@@ -927,9 +914,9 @@ flowchart TD
 **Shows (Overview tab):** four counters, then each reviewer with their number of **open cases** (assigned, undecided), how many cases are **waiting for assignment**, and how many
 **decision letters are awaiting your approval**. Backend: `GET /v1/admin/reviewers/workload` (counts from `case_metadata` and `letter_releases`).
 
-| # | Expected after `make seed-showcase` |
+| # | Expected |
 |---|---|
-| A1.1 | Counters: **2** waiting for assignment (PA-1, PA-2), **1** letter awaiting approval (PA-5), **6** registry items to verify, **6** cases. Workload: Marcus Lee **1 open** (PA-3); Rossi 0; Nair 0. Clicking a row in *Needs your attention* jumps to the filtered Cases tab or the Registry. |
+| A1.1 | Right after `make seed` (no cases): **0** waiting for assignment, **0** letters awaiting approval, **5** registry items to verify (PHYSICIAN-1C, PHYSICIAN-2B, MEMBER-1C, MEMBER-2B, MEMBER-2C), **0** cases. After the four cases of section 2.6 are created: **4** waiting for assignment, **4** cases. Workload: every reviewer **0 open** until you assign PA-1002 to REVIEWER-1 (then REVIEWER-1 **1 open**). Clicking a row in *Needs your attention* jumps to the filtered Cases tab or the Registry. |
 
 ### 5.2 Cases: folders, search, CPT filter and the details page
 
@@ -942,21 +929,21 @@ The **Cases** tab is organised into **folders** (sub-tabs, each with a live coun
 | **Affirmed** · **Non-affirmed** · **Dismissed** | The closed cases, one folder per final decision. |
 | **All cases** | The superset of the five folders above. |
 
-A case moves **Unassigned → Open → (Affirmed | Non-affirmed | Dismissed)** by itself as it is assigned and decided. Above the table: **search by case ID** (`PA-00000004`, `pa-4` or just `4`), a **CPT code** dropdown (every code on any case, with how many cases use it; a case matches if *any* of its lines has the code), **physician**, **facility**, and (on closed folders) *Letters awaiting approval*.
+A case moves **Unassigned → Open → (Affirmed | Non-affirmed | Dismissed)** by itself as it is assigned and decided. Above the table: **search by case ID** (`PA-1001`, `pa-1001` or just `1001`), a **CPT code** dropdown (every code on any case, with how many cases use it; a case matches if *any* of its lines has the code), **physician**, **facility**, and (on closed folders) *Letters awaiting approval*.
 The tab counts follow the filters, so they always match the list.
 Clicking a case replaces the list with the **details page**: everything in the provider view plus *assigned by*, the assign / reassign card, the letters panel, both letters, the **audit trail** and the **eligibility evidence** from the wizard.
 
 | # | Try this | Expected |
 |---|---|---|
-| A2.1 | **Cases** | Opens on **Unassigned (2)**: PA-00000001 and PA-00000002. Open shows **1** (PA-00000003), Affirmed **1** (PA-4), Non-affirmed **1** (PA-5), Dismissed **1** (PA-6), All cases **6**. |
-| A2.2 | Open each folder | Each lists exactly its cases. *All cases* shows all six. |
-| A2.3 | Search `pa-4`, then `00000002`, then `4` | Exactly PA-00000004, then PA-00000002, then PA-00000004 (a case ID is matched exactly, not "contains"). Clear the box to return. |
-| A2.4 | **CPT code** → `64483` (in *All cases*) | Only the cases with a 64483 line (PA-2 and PA-4). The tab counts change to match. Switch to **Affirmed**: only PA-4. Clear the filter. |
-| A2.5 | **Unassigned** → click PA-00000001 → assign to *Marcus Lee* with a reason → **All cases** (back link) | PA-00000001 is no longer in **Unassigned** (now 1) and is in **Open** (2) with Marcus as reviewer. |
-| A2.6 | Have a reviewer decide an open case (R3.x), then look at the folders | It leaves **Open** and appears in Affirmed / Non-affirmed / Dismissed according to the decision. |
-| A2.7 | **Letters awaiting approval** (in a closed folder) | Only decided cases whose letters have not been sent yet (PA-00000005 in *Non-affirmed*). |
-| A2.8 | **All facilities** → *Desert Sun*; then **All physicians** → *Dr. Naomi Hartwell* | The list narrows each time; the folder counts narrow with it. |
-| A2.9 | Click **PA-00000004** | The details page with **Created by**, **Reviewed by**, **Final decision**, UTN, the PDF, the timeline, the letters sent, **Audit trail** and **Eligibility evidence**. **All cases** goes back. |
+| A2.1 | **Cases** right after the four cases of section 2.6 are created | Opens on **Unassigned (4)**: PA-1000 to PA-1003. Open, Affirmed, Non-affirmed and Dismissed show **0**; All cases **4**. |
+| A2.2 | Open each folder | Each lists exactly its cases. *All cases* shows all four. |
+| A2.3 | Search `1001`, `PA-1001`, then `pa-1001` | Exactly PA-1001 each time (a case ID is matched exactly, not "contains"). Clear the box to return. |
+| A2.4 | **CPT code** → `64483` (in *All cases*) | Only the cases with a 64483 line (PA-1000 and PA-1001). The tab counts change to match. Choose `64484`: PA-1000 (an *additional* line counts too). Clear the filter. |
+| A2.5 | **Unassigned** → click PA-1002 → assign to *REVIEWER-1* with a reason (`balance load`) → **All cases** (back link) | PA-1002 is no longer in **Unassigned** (now 3) and is in **Open** (1) with REVIEWER-1 as reviewer. |
+| A2.6 | Have the reviewer decide the open cases (R3.x), then look at the folders | Each case leaves **Open** / **Unassigned** and appears in Affirmed / Non-affirmed / Dismissed according to the decision. When all four are decided: **Affirmed (2)**, **Non-affirmed (1)**, **Dismissed (1)**, All cases **4**. |
+| A2.7 | **Letters awaiting approval** (in a closed folder) | Only decided cases whose letters have not been sent yet (for example PA-1001 in *Non-affirmed* until you send it). |
+| A2.8 | **All facilities** → *FACILITY-2*; then **All physicians** → *Dr. PHYSICIAN 1A* | The list narrows each time; the folder counts narrow with it. |
+| A2.9 | Click **PA-1000** | The details page with **Created by**, **Reviewed by**, **Final decision**, UTN, the PDF, the timeline, the letters sent, **Audit trail** and **Eligibility evidence**. **All cases** goes back. |
 
 **List columns:** Case, Patient, Physician, Procedures, Service date, Status, UTN, **Submitted by** (provider user + facility), **Reviewer**, **Letters** (— / Awaiting approval / Sent).
 
@@ -964,10 +951,10 @@ More list checks (any folder, any filters):
 
 | # | Try this | Expected |
 |---|---|---|
-| A2.10 | **All cases**: look at the UTN column | Filled for PA-4 and PA-5 only; PA-6 (dismissal) shows `—`. |
-| A2.11 | **All cases**, search `Okafor` | The three Robert Okafor cases (PA-3, PA-4, PA-5): patient names are matched too, not only case IDs. |
-| A2.12 | Copy PA-4's UTN into the search box | Exactly that case (admins may search by UTN). |
-| A2.13 | **Submitted by** column | e.g. *Pine Tree front desk · Pine Tree Regional Medical Center*: the provider who created each case. |
+| A2.10 | **All cases**: look at the UTN column | Filled for the affirmed and non-affirmed cases only; PA-1002 (dismissal) shows `—`. |
+| A2.11 | **All cases**, search `2A, MEMBER` | The cases of MEMBER 2A (PA-1001, PA-1003): patient names are matched too, not only case IDs. |
+| A2.12 | Copy PA-1000's UTN into the search box | Exactly that case (admins may search by UTN). |
+| A2.13 | **Submitted by** column | e.g. *FACILITY-1 front desk · FACILITY-1*: the provider who created each case. |
 
 ### 5.3 Case detail and assignment
 
@@ -979,12 +966,12 @@ reviewer must be an active reviewer; reject if already theirs; **reject if that 
 
 | # | Try this | Expected |
 |---|---|---|
-| A3.1 | PA-00000002 → Assign to **Dr. Rossi**, reason "balance load" | Reviewer column shows Dr. Elena Rossi; Rossi's *My cases* now has it; it left everyone's Queue. Audit trail: `assigned`. |
-| A3.2 | PA-00000003 → **Reassign** to Rossi, reason "Lee out" | Lee loses it (his My cases no longer lists it); Rossi gets it. Audit: `reassigned` with from/to. |
-| A3.3 | PA-00000001 → assign to **Dr. Nair** | Red: *This reviewer treats the patient and may not review the case.* (conflict of interest) |
+| A3.1 | PA-1002 → Assign to **REVIEWER-1**, reason "balance load" (skip if done in A2.5) | Reviewer column shows REVIEWER-1; REVIEWER-1's *My cases* now has it; it left everyone's Queue. Audit trail: `assigned`. |
+| A3.2 | PA-1002 → **Reassign** to REVIEWER-3 with a reason, then back to REVIEWER-1 | Allowed (before a decision); each move leaves the previous reviewer's list. Audit: `reassigned` with from/to. |
+| A3.3 | PA-1000 → assign to **REVIEWER-2** | Red: *This reviewer treats the patient and may not review the case.* (conflict of interest) |
 | A3.4 | Assign a case to the reviewer it already has | Red: *The case is already assigned to this reviewer.* |
 | A3.5 | Leave the reason empty | Button disabled. (API returns 422 if forced.) |
-| A3.6 | Open a decided case (PA-4) | No assign controls (decisions are final; reassignment is only allowed before a decision). |
+| A3.6 | Open a decided case (PA-1000) | No assign controls (decisions are final; reassignment is only allowed before a decision). |
 
 ### 5.4 Sending the letters (the approval step)
 
@@ -1018,16 +1005,16 @@ flowchart TD
 
 | # | Try this | Expected |
 |---|---|---|
-| A4.1 | Open **PA-00000005** | Yellow panel *Letters are ready and on hold*. Provider letter and Member letter shown (tracking IDs differ). |
-| A4.2 | **Before** sending: sign in as *Pine Tree front desk* and open PA-00000005 (the member API, with `backend/scripts/mint_token`, behaves the same) | The provider sees **Ready for review**, no UTN, no letter. Letter download is 404. |
-| A4.3 | Type note "Reviewed wording" → **Send letters** | Panel turns green: *Letters sent by Ops Admin on …*. The provider letter's fax badge starts as *Fax queued* and flips to **Faxed to 207-555-0140** within a second or two (the send runs right after the click; re-open the case or reload the *Letter faxes* card to see it). |
-| A4.4 | Sign in as Pine Tree front desk | PA-00000005 now shows **Non-affirm**, UTN, per-line reasons, the letter, **Download PDF**. |
-| A4.5 | Member API as Robert Okafor (`GET /v1/member/cases`) | PA-00000005 shows **Non-affirm**, UTN; lines Affirm / Non-affirm **without reasons**; the member letter has no clinical reasoning and mentions appeal rights. |
-| A4.6 | Check `backend/storage/outbox/fax/` | A `LTR-26….pdf` (cover sheet addressed to Dr. Naomi Hartwell, NPI `2000000010`, fax `207-555-0140`, then the letter) and a `.json` receipt. |
-| A4.7 | Audit trail of PA-00000005 | Last row `letters_released` by Ops Admin with the note and both tracking IDs. |
+| A4.1 | Open **PA-1000** (affirmed by REVIEWER-1) | Yellow panel *Letters are ready and on hold*. Provider letter and Member letter shown (tracking IDs differ). |
+| A4.2 | **Before** sending: sign in as *FACILITY-1 front desk* and open PA-1000 | The provider sees **Ready for review**, no UTN, no letter. Letter download is 404. |
+| A4.3 | Type note "Reviewed; OK to send" → **Send letters** | Panel turns green: *Letters sent by ADMIN-1 on …*. The provider letter's fax badge starts as *Fax queued* and flips to **Faxed to 212-555-0111** within a second or two (the send runs right after the click; re-open the case or reload the *Letter faxes* card to see it). A second click answers *already sent*. |
+| A4.4 | Sign in as FACILITY-1 front desk | PA-1000 now shows **Affirm**, UTN, per-procedure results, the letter, **Download PDF**. |
+| A4.5 | Release PA-1001 and look at its letters in the admin case detail | The provider letter shows the per-line reason; the member letter states the outcome per procedure **without** reasons and mentions appeal rights. |
+| A4.6 | Check `backend/storage/outbox/fax/` | A `LTR-26….pdf` (cover sheet addressed to Dr. PHYSICIAN 1A, NPI `2000000119`, fax `212-555-0111`, then the letter) and a `.json` receipt. |
+| A4.7 | Audit trail of PA-1000 | Last row `letters_released` by ADMIN-1 with the note and both tracking IDs. |
 | A4.8 | Try releasing again (Swagger) | 409 *The letters for this case were already sent.* |
-| A4.9 | Try releasing an undecided case (Swagger, PA-1) | 409 *The case has not been decided yet, so there are no letters to send.* |
-| A4.10 | Sign in as **Marcus Lee**, try the release endpoint in Swagger | 403. Reviewers cannot approve their own decisions. |
+| A4.9 | Try releasing an undecided case (Swagger) | 409 *The case has not been decided yet, so there are no letters to send.* |
+| A4.10 | Sign in as **REVIEWER-1**, try the release endpoint in Swagger | 403. Reviewers cannot approve their own decisions. |
 
 ### 5.5 Audit trail (bottom of the case detail)
 
@@ -1044,7 +1031,7 @@ delete and truncate.
 
 | # | Try this | Expected |
 |---|---|---|
-| A5.1 | Open PA-00000004 | `created` (Pine Tree front desk, provider_office) → `claimed` (Dr. Elena Rossi, reviewer) → `decided` (Dr. Elena Rossi) → `letters_released` (Ops Admin), in time order. For PA-00000005 the second row is `assigned` by Ops Admin instead of `claimed`. |
+| A5.1 | Open PA-1000 | `created` (FACILITY-1 front desk, provider_office) → `claimed` (REVIEWER-1, reviewer) → `decided` (REVIEWER-1) → `letters_released` (ADMIN-1), in time order. For PA-1002 the second row is `assigned` by ADMIN-1 instead of `claimed`, with `reassigned` rows if you did A3.2. |
 | A5.2 | Try `update audit_events set actor_role='admin'` in psql | Fails: *audit_events is append-only*. |
 
 ### 5.6 Letter faxes to physicians
@@ -1058,10 +1045,10 @@ Backend: `GET /v1/admin/deliveries`, `POST /v1/admin/deliveries/dispatch`.
 
 | # | Try this | Expected |
 |---|---|---|
-| A6.1 | Open the card after seeding | PA-4 **sent** (Dr. Hartwell, 207-555-0140); PA-6 **failed**: *NO_FAX_NUMBER: the physician has no fax number on file* (Dr. Akana). |
-| A6.2 | Click **Send pending faxes now** | *Attempted 0: 0 sent, 0 failed.* (PA-6 is not retried until a fax number exists; sent faxes are never resent). |
-| A6.3 | After A4.3 | PA-5 appears as **sent** with Dr. Hartwell's number. |
-| A6.4 | Give Dr. Akana a number: `update physicians set fax_number='808-555-0150' where last_name='Akana'` then click **Send pending faxes now** | PA-6 stays failed: a missing-number delivery has no destination stored (it is immutable). This documents a known limit: resending needs a new delivery (see section 12). |
+| A6.1 | Open the card after releasing PA-1000, PA-1001, PA-1002 and PA-1003 | PA-1000 **sent** (Dr. PHYSICIAN 1A, 212-555-0111); PA-1002 **sent** (Dr. PHYSICIAN 1B); PA-1001 **sent** (Dr. PHYSICIAN 2A); PA-1003 **failed**: *NO_FAX_NUMBER: the physician has no fax number on file* (Dr. PHYSICIAN 2C). A failure is shown, never silent. |
+| A6.2 | Click **Send pending faxes now** | *Attempted 0: 0 sent, 0 failed.* (PA-1003 is not retried until a fax number exists; sent faxes are never resent). |
+| A6.3 | Release another decided case after A4.3 | It appears as **sent** with the physician's number. |
+| A6.4 | Give Dr. PHYSICIAN 2C a number: `update physicians set fax_number='808-555-0150' where last_name='2C'` then click **Send pending faxes now** | PA-1003 stays failed: a missing-number delivery has no destination stored (it is immutable). This documents a known limit: resending needs a new delivery (see section 12). |
 | A6.5 | Stop the fax by making the sender fail (automated tests `test_failures_are_recorded_and_retried_until_the_limit`) | Failed with attempts counted; later success after the line "recovers"; stops after 5 attempts. |
 
 ### 5.7 Support panel
@@ -1087,7 +1074,7 @@ The approval hierarchy is: **a facility needs the admin's permission; a physicia
 | **Physician approvals** | Physician requests that a facility has already approved. Each card shows the Medicare details submitted, who requested and who approved at the facility. **Approve physician** approves the physician *and* their pending enrollments. **Reject** needs a reason, which the facility sees. |
 | **Facilities** | Every approved facility. **Click a row** to open its detail: Medicare parts, logins, case count, **all its physicians** (approval status, enrollments) and **all its members** (coverage, who approved). **+ Enrollment** records another. Below: **Register a new provider** directly (admin is the permission). |
 | **Physicians** | Search; see parts and any pending/expired enrollment; **+ Enrollment**; **Add a physician** to any facility (approved at once, optionally with verified enrollment); **Link an existing physician** (by NPI) to another facility. |
-| **Needs verification** | Approved physicians / facilities with no approved enrollment in force and members with no coverage in force (for example the seeded Dr. Boateng and Grace Delacroix). **Record enrollment / Record coverage**. |
+| **Needs verification** | Approved physicians / facilities with no approved enrollment in force and members with no coverage in force (for example the seeded PHYSICIAN-1C and MEMBER-1C). **Record enrollment / Record coverage**. |
 | **Activity** | Append-only registry audit: when, who, what, which facility. No patient names. Public applicants show as *Applicant (public form)*. |
 
 **Backend:** `POST /v1/public/facility-requests` (the only call that needs no sign-in; it only creates a request), `GET /v1/admin/facility-requests`, `POST .../facility-requests/{id}/approve|reject`, `GET /v1/admin/facilities/{id}` (everything about one facility), `GET /v1/admin/physician-approvals`, `POST /v1/admin/facilities/{fid}/physicians/{pid}/approve` and `/reject` (reason), `GET/POST /v1/admin/facilities`, `POST .../facilities/{id}/physicians` (+ `/link`), `POST .../facilities/{id}/members`,
@@ -1096,22 +1083,22 @@ Admin cannot approve before the facility has (the server answers `INVALID_APPROV
 
 | # | Try this | Expected |
 |---|---|---|
-| A9.1 | After P6.3: sign in as **Ops Admin** → **Registry** → **Physician approvals** | The tab badge shows 1. A card *Dr. Ana Delgado · Pine Tree Regional Medical Center* with a table of Part A and Part B (Medicare IDs, status **pending**) and *approved by facility: Pine Tree front desk*. |
+| A9.1 | After P6.3: sign in as **ADMIN-1** → **Registry** → **Physician approvals** | The tab badge shows 1. A card *Dr. Ana Delgado · FACILITY-1* with a table of Part A and Part B (Medicare IDs, status **pending**) and *approved by facility: FACILITY-1 front desk*. |
 | A9.2 | Click **Approve physician** | Toast; the card disappears. Her enrollments become *approved* (see the **Physicians** sub-tab: Part A, Part B badges). Now do P6.5. |
-| A9.3 | Make another request from the provider portal (P6.1 with a different NPI, then Approve), then **Reject** → type `Medicare ID does not match` → **Confirm rejection** | Toast. As Pine Tree: the row shows **Rejected** with the reason, and the physician is refused in New request. |
-| A9.4 | **Needs verification** | Seeded Dr. Boateng (enrollment pending), Dr. Lindqvist, Grace Delacroix, Elena Santos, Dmitri Volkov and Lakeshore Home Health. A physician still moving through approval is **not** listed here. *Ingrid Solberg (added with coverage by staff) is not listed either.* |
-| A9.5 | Click **Record enrollment** on Dr. Boateng → Medicare ID `PB900002`, status approved → **Record enrollment** | Toast; he leaves the queue; Pine Tree can now use him for a Part B case (the original "not verified" demo). |
+| A9.3 | Make another request from the provider portal (P6.1 with a different NPI, then Approve), then **Reject** → type `Medicare ID does not match` → **Confirm rejection** | Toast. As FACILITY-1: the row shows **Rejected** with the reason, and the physician is refused in New request. |
+| A9.4 | **Needs verification** | Seeded PHYSICIAN-1C (enrollment pending), PHYSICIAN-2B (expired), MEMBER-1C (no coverage), MEMBER-2B (expired) and MEMBER-2C (coverage in the future), each with a **Record enrollment / Record coverage** button. A physician still moving through approval is **not** listed here. *Ingrid Solberg (added with coverage by staff) is not listed either.* |
+| A9.5 | Click **Record enrollment** on PHYSICIAN-1C → Part B, Medicare ID `PB900002`, status approved → **Record enrollment** | Toast; the physician leaves the queue; FACILITY-1 can now use PHYSICIAN-1C for a Part B case (the original "not verified" demo). |
 | A9.6 | **Facilities** → *Register a new provider* (direct): *Provider name* `Maple Grove Orthopedics`, **Test NPI**, *First staff login* `Maple front desk`, username `maple.frontdesk`, a password, Part B ticked → **Register provider** | Toast *…registered. Maple front desk can sign in with the username "maple.frontdesk".* The provider is in the table with **Part B**. The facility appears in the provider portal's picker; its staff sign in with that username and password. |
 | A9.7 | Register the same NPI again; an NPI like `1234567890` | `NPI_ALREADY_REGISTERED` (409) / *not a valid NPI*; messages appear under the field. |
-| A9.8 | **Physicians** → *Add a physician* to **Aloha Surgery Center**, tick *Also record a verified Medicare enrollment* | The physician is approved at once (admin skips the approval chain) and shows **Part B** and `Practises at: Aloha Surgery Center`. |
-| A9.9 | **Link an existing physician by NPI**: Pine Tree + `2000000036` (Dr. Akana) | Toast; he practises at Aloha **and** Pine Tree; Pine Tree can now use him (before: *is not part of Pine Tree…*). |
-| A9.10 | **Members tab** → *Add a member*: Carol (`3QR2ST6UV58`, Carol, Nakamura, `1944-11-30`) to **Pine Tree** | 200: linked, not duplicated. With date of birth `1944-11-29` it is refused: *exists but the name or date of birth does not match our record*. |
+| A9.8 | **Physicians** → *Add a physician* to **FACILITY-2**, tick *Also record a verified Medicare enrollment* | The physician is approved at once (admin skips the approval chain) and shows **Part B** and `Practises at: FACILITY-2`. |
+| A9.9 | **Link an existing physician by NPI**: FACILITY-1 + `2000000218` (PHYSICIAN-2A) | Toast; PHYSICIAN-2A practises at FACILITY-2 **and** FACILITY-1; FACILITY-1 can now use them in step 1 (before: *is not part of FACILITY-1…*). |
+| A9.10 | **Members tab** → *Add a member*: `MEMBER1A`, MEMBER, 1A, `1948-03-14` to **FACILITY-2** | 200: linked, not duplicated. With date of birth `1948-03-15` it is refused: *exists but the name or date of birth does not match our record*. |
 | A9.11 | **Activity** | Newest first: *physician added*, *physician facility approved*, *physician approved* / *rejected*, *member added*, *facility registered*, *enrollment added*, *coverage added*, each with the actor and facility, no patient names. |
 | A9.12 | Try `UPDATE registry_events SET actor_role='x'` in psql | Fails: *registry_events is append-only*. |
 | A10.1 | After P0.4: **Registry → Facility requests** | The tab badge shows 1. A card *Maple Grove Orthopedics* with NPI, type, state, time zone, first login `Maple front desk` and a table with *Part B · FB900001*. Click **Approve facility** → toast *… Maple front desk can now sign in as "maple.frontdesk".* The card disappears and **Facilities** now lists it with **Part B**. |
 | A10.2 | Make another request (P0.4 with a new NPI), then **Reject** → `NPI not found` → **Confirm rejection** | Toast. The facility never appears anywhere; the **Activity** tab shows *facility requested* then *facility request rejected*. |
 | A10.3 | Submit the same NPI twice, or an existing facility's NPI (`1000000012`) | *A provider or an open request with this NPI already exists…* (deliberately vague: the form is public). A bad NPI or no Medicare ID is refused with messages under the fields. |
-| A10.4 | **Facilities** → click **Pine Tree Regional Medical Center** | A detail card: 3 physicians (Boateng *Awaiting verification*, Brennan *Part A*, Hartwell *Part B*) and 4 members with coverage and **Approved by**. Click **Aloha** instead: only its people. Admin is the only role that can read this (facility staff get **403** from `GET /v1/admin/facilities/{id}`). |
+| A10.4 | **Facilities** → click **FACILITY-1** (before adding anyone to it) | A detail card: 3 physicians (PHYSICIAN-1A *Part A and Part B*, 1B *Part A*, 1C *Awaiting verification*) and 3 members with coverage and **Approved by**. Click **FACILITY-2** instead: only its people. Admin is the only role that can read this (facility staff get **403** from `GET /v1/admin/facilities/{id}`). |
 
 ---
 
@@ -1135,11 +1122,11 @@ so a member-facing app could be added later without server changes; only the UI 
 
 | # | Try this | Expected |
 |---|---|---|
-| M1 | **Admin → Members** | *All members, across every facility*: Alice M Whitaker, Robert Okafor, Carol Nakamura, Franklin Brooks … each with their facilities and coverage badge. Search `oka` narrows it to Robert. |
-| M2 | Click **Alice M Whitaker** | A card with her **Coverage** (plan and dates), **Facilities that have this member** (Pine Tree, approved by the facility, with the time) and **Cases (1)**: PA-00000001, *ready for review*. |
-| M3 | Click **Robert Okafor** | Two facilities (Pine Tree, Desert Sun) and his three cases PA-3, PA-4, PA-5. Admin always sees the true status (PA-5 *non-affirm*); the member API would still show *ready for review* until the letters are sent (A4.2). |
-| M4 | Click **+ Coverage** on a member without coverage (Grace Delacroix), plan + start date → **Record coverage** | Toast; the badge becomes **Coverage verified**; she leaves **Registry → Needs verification**. |
-| M5 | **Add a member** (right-hand form): facility **Aloha**, **Test ID**, a name and date of birth, *Also record verified coverage* ticked | Created; she appears in the list with `Aloha Surgery Center` under Facilities. Entering an existing number with the **same name and DOB** links instead (200); a different DOB is refused. |
+| M1 | **Admin → Members** | *All members, across every facility*: MEMBER 1A ... MEMBER 2C (plus any you added), each with their facility and coverage badge. Search `2c` narrows it to MEMBER 2C. |
+| M2 | Click **MEMBER 1A** | A card with the **Coverage** (plan and dates), **Facilities that have this member** (FACILITY-1) and the **Cases** list: PA-1000. |
+| M3 | Click **MEMBER 2A** | FACILITY-2 and the cases PA-1001 and PA-1003. Admin always sees the true status (PA-1001 *non-affirm* even while its letters are held); the provider sees *ready for review* until the letters are sent (A4.2). |
+| M4 | Click **+ Coverage** on a member without coverage (MEMBER 1C), plan + start date → **Record coverage** | Toast; the badge becomes **Coverage verified**; the member leaves **Registry → Needs verification**. |
+| M5 | **Add a member** (right-hand form): facility **FACILITY-2**, **Test ID**, a name and date of birth, *Also record verified coverage* ticked | Created; the member appears in the list with `FACILITY-2` under Facilities. Entering an existing number with the **same name and DOB** links instead (200); a different DOB is refused. |
 | M6 | Sign in as any facility's staff and look for Members across facilities | Not possible: a facility sees only its own members; the admin endpoints answer **403**. |
 
 ---
@@ -1162,24 +1149,23 @@ flowchart LR
 
 | Identifier | Format | Issued | Where it appears |
 |---|---|---|---|
-| Case number | `PA-00000001` | case creation | everywhere |
+| Case number | `PA-1000` | case creation | everywhere |
 | **UTN** (Unique Tracking Number) | `UT26` + 10 digits (14 chars) | affirm / non-affirm only | provider + member letters, case tables |
 | **Letter tracking ID** | `LTR-26` + 8 digits (14 chars) | each letter, at decision | top of the letter, PDF, fax cover sheet, audit |
 | UI/API **tracking id** (UUID) | `X-Tracking-Id` header | every API call | error boxes, `submission_attempts`, audit rows |
 
-Letter wording (generated text, from the actual seed). Provider letter for a non-affirm:
+Letter wording (generated text; the names below are the demo cast, the wording is the real template). Provider letter for a non-affirm, such as PA-1001:
 
 ```
-Letter tracking ID: LTR-2600000003
-To: Dana Whitfield, Pine Tree Regional Medical Center
-Re: Prior authorization case PA-00000005 for Robert Okafor (member 2AB7CD9XY41)
-Rendering physician: Dr. Naomi Hartwell    Date of service: 2026-12-07
+Letter tracking ID: LTR-26XXXXXXXX
+To: REQUESTER-2A, FACILITY-2
+Re: Prior authorization case PA-1001 for MEMBER 2A (member MEMBER2A)
+Rendering physician: Dr. PHYSICIAN 2A    Date of service: <the date you chose>
 Your prior authorization request has been NON-AFFIRMED.
-Unique Tracking Number (UTN): UT260000000002
+Unique Tracking Number (UTN): UT26XXXXXXXXXX
 Decision by procedure:
-  1. 62323 - Epidural injection between the vertebrae, lumbar/sacral, with imaging (units: 1): AFFIRMED
-  2. 64484 - Epidural steroid injection through the nerve opening, lumbar/sacral, each added level (units: 2): NON-AFFIRMED
-       Reason: The medical necessity of an additional level is not documented.
+  1. 64483 - Epidural steroid injection through the nerve opening, lumbar/sacral, first level (units: 1): NON-AFFIRMED
+       Reason: <the reason the reviewer typed>
 ```
 
 The member's version has the same procedure lines but **no `Reason:` lines** and ends with appeal-rights text. A dismissal letter (both recipients) says the request was not reviewed and prints the dismissal reason; it has no UTN.
@@ -1194,7 +1180,7 @@ The member's version has the same procedure lines but **no `Reason:` lines** and
 | **Tracking id** | Every response carries `X-Tracking-Id`; rejected submissions are stored under it | P3.7 then A8.1 |
 | **404 not 403** for things you may not see | Nobody can discover other people's cases, documents or members | R1.3, M5; provider A opening provider B's case id |
 | **Same message for unknown / wrong / not-yours member** | No probing for patient numbers | P2.2-P2.5 |
-| **Time zones** | "Date of service not in the past" uses *today in the facility's own time zone*, so a Honolulu office is not judged by Eastern or UTC time | Automated test `test_today_is_judged_in_the_facilitys_own_timezone` fixes a moment where Hawaii is still on Nov 25 while Maine is already Nov 26 |
+| **Time zones** | "Date of service not in the past" uses *today in the facility's own time zone*, so a Honolulu office (FACILITY-2) is not judged by Eastern or UTC time | Automated test `test_today_is_judged_in_the_facilitys_own_timezone` fixes a moment where Hawaii is still on Nov 25 while the US east coast is already Nov 26 |
 | **The diagnosis must suit the primary CPT** | UI dropdown shows only paired ICD-10s; the server refuses any other (`DIAGNOSIS_NOT_VALID_FOR_PROCEDURE`) | P3.12-P3.17 |
 | **No duplicate or overlapping cases** | Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision refused from today through its date of service; dismissals never block; a per-combination database lock makes it race-proof | P5.x; `backend/tests/test_concurrency.py` |
 | **A physician must be part of the facility, and both must hold the chosen Medicare part** | Checked in step 1 on the server; the database repeats the check when a case is inserted (a Part B enrollment cannot back a Part A case) | P1.3-P1.9; `backend/tests/test_parts_and_affiliation.py`; `backend/tests/test_db_integrity` style raw-SQL attempt in the last test of that file |
@@ -1226,25 +1212,24 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **S7-S8** Facility isolation at sign-in; reviewer accounts; lockout
 - [ ] **P0.1-P0.3** Facility picker; only that facility is visible; no switching, only Sign out
 - [ ] **P0.4-P0.5** Request a new facility: nothing exists until the admin approves
-- [ ] **P1.1** Happy path: Part B case with Dr. Hartwell
-- [ ] **P1.2** Happy path: Part A case with Dr. Brennan (hospital outpatient)
-- [ ] **P1.3-P1.4** Part A case with a Part B-only physician refused; Part B case with a Part A-only physician refused
-- [ ] **P1.5-P1.6** A physician of another facility is refused in both directions (Akana at Pine Tree, Hartwell at Aloha), nothing revealed
-- [ ] **P1.7-P1.9** Part A-only facility (Harbor) and Part B-only facility (Aloha): each refuses the other part
-- [ ] **P1.10-P1.11** Pending enrollment; physician who works nowhere
-- [ ] **P1.12-P1.15** Bad physician NPI, unknown physician, another facility's NPI, bad facility NPI
-- [ ] **P1.16-P1.17** Date picker blocks back dates and dates beyond 12 months; typed back date disables the check; today accepted
-- [ ] **P1.18** Place of service list follows the Medicare part
-- [ ] **P1.19** Editing anything after a passing check voids it (Next disabled until re-checked)
-- [ ] **P1.20-P1.21** Revoked facility enrollment; expired physician enrollment
-- [ ] **P1.22** Failed checks are stored with their part
-- [ ] **P2.1** Happy-path member (Alice)
-- [ ] **P2.2-P2.5** Wrong DOB / unknown number / other facility's patient / unlinked: identical message
-- [ ] **P2.6-P2.7** Expired coverage / no coverage
-- [ ] **P2.8-P2.9** Coverage end date inclusive (2027-01-25 yes, 2027-01-26 no)
-- [ ] **P2.10** Coverage not yet started, then started
-- [ ] **P2.11** Re-running step 1 clears step 2
-- [ ] **P2.12** Editing any member field after a passing check voids it (Next disabled until re-checked)
+- [ ] **P1.1** Happy path: Part B case with PHYSICIAN-1A
+- [ ] **P1.2** Happy path: Part A case with PHYSICIAN-1A (hospital outpatient)
+- [ ] **P1.3-P1.4** Part B case with a Part A-only physician refused (Part A accepted); pending enrollment refused
+- [ ] **P1.5-P1.6** A physician of another facility is refused in both directions (PHYSICIAN-2A at FACILITY-1, PHYSICIAN-1A at FACILITY-2), nothing revealed
+- [ ] **P1.7** Part B-only facility (FACILITY-2) refuses a Part A case
+- [ ] **P1.8-P1.9** Expired enrollment refused; a physician with no fax number is still eligible
+- [ ] **P1.10-P1.13** Bad physician NPI, unknown physician, another facility's NPI, bad facility NPI
+- [ ] **P1.14-P1.15** Date picker blocks back dates and dates beyond 12 months; typed back date disables the check; today accepted
+- [ ] **P1.16** Place of service list follows the Medicare part
+- [ ] **P1.17** Editing anything after a passing check voids it (Next disabled until re-checked)
+- [ ] **P1.18** Failed checks are stored with their part
+- [ ] **P2.1** Happy-path member (MEMBER 1A)
+- [ ] **P2.2-P2.4** Wrong DOB / unknown number / other facility's patient: identical message
+- [ ] **P2.5-P2.6** No coverage / expired coverage
+- [ ] **P2.7-P2.8** Coverage end date inclusive (the end date yes, the next day no)
+- [ ] **P2.9** Coverage not yet started, then started
+- [ ] **P2.10** Re-running step 1 clears step 2
+- [ ] **P2.11** Editing any member field after a passing check voids it (Next disabled until re-checked)
 - [ ] **P3.1** Create a case (additional CPT + PDF); lands as Ready for review
 - [ ] **P3.2-P3.6** Units, not-required code, unknown code, duplicate code, bad ICD-10
 - [ ] **P3.7** Many mistakes at once: all listed with fixes + tracking id
@@ -1257,8 +1242,8 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **P5.1-P5.3** Same patient + physician + CPT while a case is ready for review: refused whatever the date; any shared CPT counts
 - [ ] **P5.4-P5.6** After a decision: refused from today through that case's date of service (inclusive), allowed the day after
 - [ ] **P5.7** A decided case with held letters blocks but does not reveal its outcome
-- [ ] **P5.8-P5.10** Different member / different facility+physician are not blocked
-- [ ] **P5.11** A dismissed case does not block
+- [ ] **P5.8-P5.10** Different member / different physician / different facility are not blocked
+- [ ] **P5.11** A dismissed case does not block (and the new case is a resubmission)
 - [ ] **P5.12-P5.14** Precheck endpoint, server enforcement without the UI, the window after your own decision
 - [ ] **P4.1-P4.6** Cases list, detail, held vs released view, letter + PDF download, facility-level sharing, isolation between facilities
 
@@ -1268,9 +1253,9 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **P6.11-P6.12** Own facility only; members and reviewers cannot add or approve anyone
 
 ### Reviewer portal
-- [ ] **R1.1** Lee: Queue 2, My cases 3
-- [ ] **R1.2-R1.3** Dr. Nair never sees Alice's case (UI and API 404)
-- [ ] **R1.4-R1.6** Rossi's lists; PDF opens; others' work is private
+- [ ] **R1.1** REVIEWER-1: Queue 3, My cases 1
+- [ ] **R1.2-R1.3** REVIEWER-2 never sees MEMBER-1A's case (UI and API 404)
+- [ ] **R1.4-R1.6** REVIEWER-3's lists; PDF opens; others' work is private
 - [ ] **R2.1** Claim moves a case to My cases
 - [ ] **R2.2** Two reviewers race: exactly one wins
 - [ ] **R2.3-R2.4** Re-claim is a no-op; audit row written
@@ -1390,13 +1375,13 @@ Every route requires one named permission; anything else returns 403.
 | Public | `POST /v1/public/facility-requests` · `GET /v1/public/facilities` | Ask to join as a facility (creates a request only); the facility picker (names only) |
 | Dev only | `GET /dev/demo-accounts` | Local installs: lists the demo usernames and shared password. It cannot mint a token |
 
-All error codes and their fixes: [ERROR_CODES.md](ERROR_CODES.md).
+Error codes and their fixes appear in the red error boxes in the UI and in every error response (`code`, `message`, `fix`, `tracking_id`).
 
 ---
 
 ## 12. Automated tests, reset and troubleshooting
 
-`make test` runs **353 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
+`make test` runs **380 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -1422,7 +1407,7 @@ All error codes and their fixes: [ERROR_CODES.md](ERROR_CODES.md).
 |---|---|
 | Sign-in says *Incorrect username or password* for a demo account | Database not seeded (`make seed`), or the account is locked after 5 failures (wait 15 minutes or re-seed). The password is `oXbRiDgEhEaLtH@26` |
 | UI is stuck on the sign-in or portal screens | API not running on :8100 → `make run`; clear `pa.session` from Local Storage |
-| `make seed` fails with duplicate key | Seed only runs on an empty database → `make reset` (or `make reset SEED=seed-showcase`) |
+| `make seed` fails with duplicate key | Seed only runs on an empty database → `make reset` |
 | Fax stays *queued* | Click **Send pending faxes now**, or `make dispatch` |
 | Walkthrough numbers differ from this guide | You created extra cases, physicians or members; reset (section 0) |
 | *"That case is no longer available to you"*, or a raw *Case not found*, on a reviewer screen | The page was open while the data changed: another person claimed or was assigned the case, it was decided, **or the database was reset** (a reset gives every case a new internal id). The screen now says so, closes the stale card and refreshes the lists. Reload the browser page after any reset. |
