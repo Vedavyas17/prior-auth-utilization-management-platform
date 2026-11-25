@@ -52,7 +52,7 @@ def _check_ptan(v: str | None) -> str | None:
 
 
 class AddressIn(Strict):
-    """Optional street address (UM `beneficiary.hetsBeneficiary` / `physician` address fields)."""
+    """Optional street address."""
 
     address_line1: str | None = Field(default=None, max_length=120)
     city: str | None = Field(default=None, max_length=80)

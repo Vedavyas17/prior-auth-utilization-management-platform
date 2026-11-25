@@ -33,7 +33,7 @@ ROLE_PORTAL = {role: portal for portal, role in PORTAL_ROLE.items()}
 # scrypt cost parameters (stored inside every hash, so they can be raised later without a migration)
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
 DEV_JWT_SECRET = "dev-only-secret-change-me-dev-only-secret"  # refused outside PA_ENVIRONMENT=local
-DEMO_PASSWORD = "Welcome#2026"  # every seeded demo account; local installs only
+DEMO_PASSWORD = "oXbRiDgEhEaLtH@26"  # every seeded demo account; local installs only
 
 # ---------------------------------------------------------------------------------------------------- code formats
 CPT_RE = re.compile(r"^\d{4}[\dFT]$")  # CPT Category I: 5 digits. Category II / III end in F or T

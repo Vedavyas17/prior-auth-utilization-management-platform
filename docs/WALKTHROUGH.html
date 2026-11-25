@@ -1,0 +1,3671 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Prior Authorization POC: walkthrough</title>
+<style>
+body{font:15px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;color:#1f2937;max-width:1100px;margin:24px auto;padding:0 20px}
+h1{border-bottom:2px solid #e5e7eb;padding-bottom:8px} h2{margin-top:2.2em;border-bottom:1px solid #e5e7eb;padding-bottom:4px}
+h3{margin-top:1.8em} table{border-collapse:collapse;margin:12px 0;font-size:14px;width:100%}
+th,td{border:1px solid #d1d5db;padding:6px 9px;text-align:left;vertical-align:top} th{background:#f3f4f6}
+code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:12px;overflow:auto} pre code{background:none;padding:0}
+pre.mermaid{background:#fff;text-align:center} blockquote{border-left:4px solid #93c5fd;margin:12px 0;padding:2px 14px;background:#eff6ff}
+li.task-list-item{list-style:none} a{color:#2563eb}
+</style></head><body><h1 id="prior-authorization-poc-portal-by-portal-walkthrough-and-test-guide">Prior Authorization POC: portal-by-portal walkthrough and test guide</h1>
+<p><strong>Who this is for:</strong> someone who has never seen this project and needs to click through every screen, understand what each action does in the
+backend and the database, and confirm that every feature works. Every section has the same shape:
+<strong>what you see → what you do → what the backend does → what is stored → how to check it → what should happen when it goes wrong.</strong></p>
+<blockquote>
+<p><strong>Which dataset?</strong> This guide describes the <strong>showcase</strong> dataset (Pine Tree, Aloha, Dr. Hartwell, <code>PA-00000001</code> ... and six pre-made cases). Load it with <code>make reset SEED=seed-showcase</code>.
+The default <code>make seed</code> loads the small <strong>demo</strong> dataset instead (FACILITY-1 / FACILITY-2, PHYSICIAN-1A ..., ADMIN-1/2, <strong>no cases</strong>, case numbers from <strong>PA-1000</strong>). The README's "Try the flow" section walks through it.
+In the showcase dataset the usernames are the ones in the table below (<code>admin</code>, <code>marcus.lee</code>, <code>pinetree.frontdesk</code> ...); in the demo dataset they are <code>admin1</code>, <code>reviewer1</code>, <code>facility1.frontdesk</code> ....
+Case numbers in this guide use the old zero-padded form (<code>PA-00000004</code>); with the current database they print as <code>PA-1004</code> style numbers starting at 1000.</p>
+<p>Diagrams are <a href="https://mermaid.js.org/">Mermaid</a>. They render on GitHub, in VS Code (Markdown Preview Mermaid Support extension) and in
+<code>WALKTHROUGH.html</code> (open it in a browser; needs internet for the diagram library).</p>
+</blockquote>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#0-quick-start">0. Quick start</a></li>
+<li><a href="#1-the-big-picture">1. The big picture</a>: portals, case lifecycle, end-to-end sequence, data model, who can do what</li>
+<li><a href="#2-test-data-cheat-sheet">2. Test data cheat sheet</a>: who to sign in as, facilities, physicians, members, codes, the six demo cases</li>
+<li><a href="#3-provider-portal">3. Provider portal</a>: the 4-step wizard and the cases list</li>
+<li><a href="#4-reviewer-portal">4. Reviewer portal</a>: queue, claim, affirm / non-affirm / dismiss</li>
+<li><a href="#5-admin-portal">5. Admin portal</a>: workload, assign, send letters, audit trail, faxes, support</li>
+<li><a href="#6-members-inside-the-admin-portal">6. Members (inside the admin portal)</a></li>
+<li><a href="#7-letters-tracking-ids-and-fax">7. Letters, tracking IDs and fax</a></li>
+<li><a href="#8-cross-cutting-behaviour-and-how-to-demo-it">8. Cross-cutting behaviour</a></li>
+<li><a href="#9-master-test-checklist">9. Master test checklist</a>: tick-box list of every test</li>
+<li><a href="#10-data-dictionary">10. Data dictionary</a> · <a href="#11-api-cheat-sheet">11. API cheat sheet</a> · <a href="#12-automated-tests-reset-and-troubleshooting">12. Automated tests, reset and troubleshooting</a> · <a href="#13-glossary">13. Glossary</a></li>
+</ul>
+<hr />
+<h2 id="0-quick-start">0. Quick start</h2>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI (all three portals)</td>
+<td>http://localhost:5173</td>
+</tr>
+<tr>
+<td>API documentation (Swagger, try endpoints)</td>
+<td>http://localhost:8100/docs</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>PostgreSQL in Docker, container <code>prior-auth-api-challenge-db-1</code>, database <code>prior_auth</code></td>
+</tr>
+<tr>
+<td>Fax "outbox" (simulated fax machine)</td>
+<td><code>backend/storage/outbox/fax/</code> (a PDF + JSON receipt per fax)</td>
+</tr>
+<tr>
+<td>Uploaded PDFs</td>
+<td><code>backend/storage/&lt;facility-id&gt;/&lt;document-id&gt;.pdf</code></td>
+</tr>
+</tbody>
+</table>
+<p>Start everything (from the project folder, Docker running):</p>
+<pre><code class="language-bash">make db        # PostgreSQL
+make migrate   # create tables
+make seed-showcase   # the showcase cast + 6 demo cases in different states (this guide's dataset)
+make run       # API  -&gt; terminal 1
+make ui        # UI   -&gt; terminal 2   (run `make ui-install` once first)
+</code></pre>
+<p><strong>Reset to the clean demo state</strong> (do this before a full walkthrough; the checklist in section 9 assumes it):</p>
+<pre><code class="language-bash">make reset SEED=seed-showcase    # drops the database, migrates, loads the showcase dataset and its six cases
+make run
+</code></pre>
+<p><strong>Signing in.</strong> Every portal needs a <strong>username and password</strong>. The home screen has three cards:</p>
+<ul>
+<li><strong>Provider portal</strong> first asks <strong>which facility you are working for</strong>, then asks for that facility's username and password. A <strong>Request a new facility</strong> card lets anyone ask to join (an admin must approve it, section 5.8; the applicant chooses their own username and password in the request).</li>
+<li><strong>Reviewer portal</strong> asks for a reviewer's username and password.</li>
+<li><strong>Admin portal</strong> asks for the admin's username and password.</li>
+</ul>
+<p>Each account works <strong>only in its own portal</strong>: a provider's correct password does not open the admin or reviewer portal (and a facility's account does not open another facility). Wrong username, wrong password, wrong portal and wrong facility all give the same message, and <strong>five wrong passwords lock the account for 15 minutes</strong>.</p>
+<p>The session is kept in the browser's <code>localStorage</code>, so reloading keeps you signed in. <strong>Sign out</strong> (top right) removes it <strong>and revokes it on the server</strong> (every token issued for that account stops working), so the Back button, a copied token or an old tab cannot sign you in again.
+While signed in there is no way to switch accounts: the browser's Back button stays inside your portal, and you must sign out first. There is no member portal; admins see all member details (section 6).</p>
+<p><strong>Demo accounts</strong> (every seeded account has the password <code>oXbRiDgEhEaLtH@26</code>; on a local install the sign-in page also lists them and fills them in for you):</p>
+<table>
+<thead>
+<tr>
+<th>Portal</th>
+<th>Username</th>
+<th>Person</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Admin</td>
+<td><code>admin</code></td>
+<td>Ops Admin</td>
+</tr>
+<tr>
+<td>Reviewer</td>
+<td><code>marcus.lee</code> · <code>priya.nair</code> · <code>elena.rossi</code></td>
+<td>Marcus Lee, RN · Dr. Priya Nair · Dr. Elena Rossi</td>
+</tr>
+<tr>
+<td>Provider: Pine Tree</td>
+<td><code>pinetree.frontdesk</code> · <code>pinetree.billing</code></td>
+<td>Pine Tree front desk · Pine Tree billing</td>
+</tr>
+<tr>
+<td>Provider: Aloha</td>
+<td><code>aloha.frontdesk</code></td>
+<td>Aloha front desk</td>
+</tr>
+<tr>
+<td>Provider: Desert Sun</td>
+<td><code>desertsun.frontdesk</code></td>
+<td>Desert Sun front desk</td>
+</tr>
+<tr>
+<td>Provider: Harbor</td>
+<td><code>harbor.frontdesk</code></td>
+<td>Harbor front desk</td>
+</tr>
+<tr>
+<td>Provider: Lakeshore</td>
+<td><code>lakeshore.intake</code></td>
+<td>Lakeshore intake</td>
+</tr>
+</tbody>
+</table>
+<p>Wherever this guide says <strong>"Sign in as X"</strong>, that means: <em>Sign out → pick the portal (→ the facility) → enter X's username and the password.</em></p>
+<p><em>Sign-in tests (any browser):</em></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1</td>
+<td><strong>Admin portal</strong> → username <code>admin</code>, a wrong password</td>
+<td><em>Incorrect username or password.</em> Nothing is stored (DevTools → Application → Local Storage shows no <code>pa.session</code>).</td>
+</tr>
+<tr>
+<td>S2</td>
+<td><strong>Admin portal</strong> → <code>pinetree.frontdesk</code> / <code>oXbRiDgEhEaLtH@26</code>; then <code>marcus.lee</code></td>
+<td>The same message each time: provider and reviewer accounts cannot enter the admin portal even with the right password.</td>
+</tr>
+<tr>
+<td>S3</td>
+<td><strong>Admin portal</strong> → <code>admin</code> / <code>oXbRiDgEhEaLtH@26</code></td>
+<td>You are in <em>Operations</em>. Local Storage now has <code>pa.session</code>. Reload: still signed in. The top bar has your name and <strong>Sign out</strong> only (no account switcher).</td>
+</tr>
+<tr>
+<td>S4</td>
+<td>Press the browser <strong>Back</strong> button while signed in</td>
+<td>You stay in the admin portal; you cannot reach a login or portal picker to switch accounts.</td>
+</tr>
+<tr>
+<td>S5</td>
+<td><strong>Sign out</strong>, then press <strong>Back</strong> and <strong>Forward</strong></td>
+<td>You are on the public screens and <strong>not</strong> signed in; <code>pa.session</code> is gone.</td>
+</tr>
+<tr>
+<td>S6</td>
+<td>Before signing out, copy the value of <code>pa.session</code>; after signing out run <code>fetch('/api/v1/admin/cases',{headers:{authorization:'Bearer &lt;value&gt;'}})</code> in the console</td>
+<td><strong>401</strong>: the server revoked it. Pasting the old value back into Local Storage and reloading removes it again.</td>
+</tr>
+<tr>
+<td>S7</td>
+<td><strong>Provider portal</strong> → <em>Pine Tree</em> → username <code>aloha.frontdesk</code></td>
+<td>Refused. With <code>pinetree.frontdesk</code> you enter Pine Tree and see only Pine Tree. Back does not offer another facility.</td>
+</tr>
+<tr>
+<td>S8</td>
+<td><strong>Reviewer portal</strong> → <code>marcus.lee</code> → Back → <strong>Sign out</strong> → <code>priya.nair</code></td>
+<td>Back keeps you as Marcus; only after Sign out can Dr. Nair sign in. Five wrong passwords for any account (e.g. <code>elena.rossi</code>) show <em>Too many failed attempts</em>.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>About dates.</strong> Seeded dates are relative to the day you seed. Examples in this guide use <strong>today = 2026-11-25</strong>. Adjust accordingly.
+The wizard's default date of service is today + 21 days.</p>
+<hr />
+<h2 id="1-the-big-picture">1. The big picture</h2>
+<h3 id="11-three-portals-one-api-one-database">1.1 Three portals, one API, one database</h3>
+<pre class="mermaid">flowchart LR
+  subgraph Browser[&quot;Browser: React UI on :5173&quot;]
+    P[&quot;Provider portal&lt;br/&gt;4-step wizard + my cases&quot;]
+    R[&quot;Reviewer portal&lt;br/&gt;queue, claim, decide&quot;]
+    A[&quot;Admin portal&lt;br/&gt;assign, send letters, audit, support,&lt;br/&gt;approve facilities + physicians, all members&quot;]
+  end
+  Browser --&gt;|&quot;/api/* (proxied)&quot;| API[&quot;FastAPI :8100&lt;br/&gt;thin routers per portal&lt;br/&gt;services + pure rules&quot;]
+  API --&gt; DB[(&quot;PostgreSQL&lt;br/&gt;dimensions + fact tables&lt;br/&gt;CHECKs and triggers&quot;)]
+  API --&gt; FS[&quot;File storage&lt;br/&gt;PDFs and fax outbox&quot;]
+  API -.-&gt;|&quot;later: real fax provider&quot;| FAX[&quot;Fax&quot;]
+</pre>
+<h3 id="12-case-lifecycle">1.2 Case lifecycle</h3>
+<p>A case has exactly four statuses. Assignment and letter release are <em>not</em> statuses; they are extra facts about a <code>ready_for_review</code> or decided case.</p>
+<pre class="mermaid">stateDiagram-v2
+  [*] --&gt; ready_for_review: provider creates case (wizard steps 1-4)
+  state ready_for_review {
+    [*] --&gt; unassigned
+    unassigned --&gt; assigned: reviewer claims OR admin assigns
+    assigned --&gt; assigned: admin reassigns
+  }
+  ready_for_review --&gt; affirm: reviewer affirms (UTN issued)
+  ready_for_review --&gt; non_affirm: reviewer non-affirms (UTN issued)
+  ready_for_review --&gt; dismissal: reviewer dismisses (no UTN, reason required)
+  affirm --&gt; [*]
+  non_affirm --&gt; [*]
+  dismissal --&gt; [*]
+</pre>
+<p>After a decision the <strong>letters are held</strong>; an admin must approve sending them:</p>
+<pre class="mermaid">flowchart LR
+  D[&quot;Reviewer decides&lt;br/&gt;2 letters generated&quot;] --&gt; H[&quot;HELD&quot;]
+  H --&gt;|&quot;admin clicks Send letters&quot;| R[&quot;RELEASED&quot;]
+</pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Provider and member see</th>
+<th>Fax</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Held</strong></td>
+<td>The case as <em>ready for review</em>: no status, no UTN, no result, no letter</td>
+<td>nothing queued</td>
+</tr>
+<tr>
+<td><strong>Released</strong></td>
+<td>Outcome, UTN and the letter (PDF download)</td>
+<td>provider letter queued for fax to the physician</td>
+</tr>
+</tbody>
+</table>
+<h3 id="13-end-to-end-who-does-what-in-order">1.3 End to end: who does what, in order</h3>
+<pre class="mermaid">sequenceDiagram
+  autonumber
+  actor Prov as Provider office
+  actor Rev as Reviewer
+  actor Adm as Admin
+  actor Mem as Member
+  participant API as API
+  participant DB as PostgreSQL
+  Prov-&gt;&gt;API: Step 1 provider + facility eligibility
+  API-&gt;&gt;DB: write eligibility_checks (provider)
+  Prov-&gt;&gt;API: Step 2 member eligibility
+  API-&gt;&gt;DB: write eligibility_checks (member)
+  Prov-&gt;&gt;API: Step 3 codes + requester, Step 4 upload PDF
+  API-&gt;&gt;DB: write documents
+  Prov-&gt;&gt;API: Create case (needs both check ids + document id)
+  API-&gt;&gt;DB: write cases, case_metadata, case_procedures, audit (created), submission_attempts
+  Note over DB: status = ready_for_review
+  Adm-&gt;&gt;API: assign case to reviewer (or reviewer claims)
+  API-&gt;&gt;DB: update case_metadata.assigned_*, audit (assigned/claimed)
+  Rev-&gt;&gt;API: decision: affirm / non-affirm / dismissal
+  API-&gt;&gt;DB: line decisions, case_metadata decision, cases.status + UTN, 2 letters, audit (decided)
+  Note over DB: letters HELD. Provider and member see nothing yet
+  Adm-&gt;&gt;API: Send letters
+  API-&gt;&gt;DB: letter_releases, letter_deliveries (fax queued), audit (letters_released)
+  API--&gt;&gt;Prov: letter visible + PDF download, fax sent to physician
+  API--&gt;&gt;Mem: outcome + letter visible + PDF download
+</pre>
+<h3 id="14-data-model-dimensions-around-a-fact-table">1.4 Data model: dimensions around a fact table</h3>
+<p><em>Dimensions</em> describe who and what (they rarely change). <code>cases</code> is the thin record; <code>case_metadata</code> is the <strong>fact table</strong> that points to one row in each dimension.</p>
+<pre class="mermaid">erDiagram
+  facilities ||--o{ office_staff : &quot;has staff&quot;
+  facilities ||--o{ facility_physicians : &quot;employs&quot;
+  physicians ||--o{ facility_physicians : &quot;works at&quot;
+  facilities ||--o{ provider_enrollments : &quot;Part A/B&quot;
+  physicians ||--o{ provider_enrollments : &quot;Part A/B&quot;
+  facilities ||--o{ requesters : &quot;has&quot;
+  facilities ||--o{ facility_patients : &quot;treats&quot;
+  members ||--o{ facility_patients : &quot;linked to&quot;
+  members ||--o{ coverages : &quot;has&quot;
+  users ||--o{ reviewer_patient_relationships : &quot;reviewer treats&quot;
+  members ||--o{ reviewer_patient_relationships : &quot;patient&quot;
+  cases ||--|| case_metadata : &quot;1 to 1 (the fact table)&quot;
+  case_metadata }o--|| facilities : &quot;dimension&quot;
+  case_metadata }o--|| physicians : &quot;dimension&quot;
+  case_metadata }o--|| provider_enrollments : &quot;facility + physician enrollment&quot;
+  case_metadata }o--|| members : &quot;dimension&quot;
+  case_metadata }o--|| requesters : &quot;dimension&quot;
+  case_metadata ||--|| documents : &quot;the PDF&quot;
+  case_metadata ||--|| eligibility_checks : &quot;step 1 evidence&quot;
+  case_metadata ||--|| eligibility_checks : &quot;step 2 evidence&quot;
+  cases ||--o{ case_procedures : &quot;lines (primary + additional)&quot;
+  case_procedures }o--|| procedure_codes : &quot;CPT/HCPCS&quot;
+  cases ||--o{ letters : &quot;provider + member&quot;
+  letters ||--o{ letter_deliveries : &quot;fax&quot;
+  cases ||--o| letter_releases : &quot;admin approval&quot;
+  cases ||--o{ audit_events : &quot;who/what/when&quot;
+</pre>
+<h3 id="15-who-can-see-and-do-what">1.5 Who can see and do what</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Provider</th>
+<th>Reviewer</th>
+<th>Admin</th>
+<th>Member (API only)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run eligibility, create cases</td>
+<td><strong>Yes</strong> (own facility only)</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>See cases</td>
+<td>Own facility's</td>
+<td>Assigned to them + unassigned they may take (never patients they treat)</td>
+<td><strong>All</strong></td>
+<td>Own only</td>
+</tr>
+<tr>
+<td>See clinical note, diagnosis, PDF</td>
+<td>Own (note not re-shown)</td>
+<td><strong>Yes</strong></td>
+<td><strong>Yes</strong></td>
+<td><strong>Never</strong></td>
+</tr>
+<tr>
+<td>Claim / decide</td>
+<td></td>
+<td><strong>Yes</strong></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Assign / reassign</td>
+<td></td>
+<td></td>
+<td><strong>Yes</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>Send letters</td>
+<td></td>
+<td><strong>No</strong> (cannot approve own decision)</td>
+<td><strong>Yes</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>See outcome + letter</td>
+<td><strong>After admin sends</strong></td>
+<td>Always</td>
+<td>Always</td>
+<td><strong>After admin sends</strong> (no clinical reasons)</td>
+</tr>
+<tr>
+<td>Audit trail, support lookups, deliveries</td>
+<td></td>
+<td></td>
+<td><strong>Yes</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Add a physician</strong></td>
+<td><strong>Own facility</strong>: a request that the facility then approves, then admin approves</td>
+<td></td>
+<td><strong>Any facility</strong>, approved at once; <strong>approves the requests staff send</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Add a member</strong></td>
+<td><strong>Own facility</strong>, with coverage; approved by the facility or one of its physicians (<strong>no admin step</strong>)</td>
+<td></td>
+<td>Any facility</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Add a facility</strong></td>
+<td>Anyone may <strong>request</strong> one; nothing exists until approved</td>
+<td></td>
+<td><strong>Approves</strong> (or rejects) the request, or registers one directly</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>See other facilities' physicians, members, cases</strong></td>
+<td><strong>Never</strong> (one facility only)</td>
+<td></td>
+<td><strong>Yes</strong> (everything)</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Record / verify Medicare enrollment and later coverage changes</strong></td>
+<td>Submits the details for a new physician (kept <em>pending</em>)</td>
+<td></td>
+<td><strong>Yes</strong> (approves them)</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Anything outside your scope returns <strong>404 (not found)</strong>, never 403, so people can't discover that other people's cases exist.</p>
+<hr />
+<h2 id="2-test-data-cheat-sheet">2. Test data cheat sheet</h2>
+<p>All data is synthetic. NPIs have valid check digits but are not real.</p>
+<h3 id="21-people-to-sign-in-as">2.1 People to sign in as</h3>
+<p>Password for all: <code>oXbRiDgEhEaLtH@26</code>. Usernames are in the table in section 0.</p>
+<table>
+<thead>
+<tr>
+<th>Portal</th>
+<th>Person</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Provider</td>
+<td><strong>Pine Tree front desk</strong></td>
+<td>Main test user. Facility: Pine Tree Regional Medical Center (Maine)</td>
+</tr>
+<tr>
+<td>Provider</td>
+<td>Pine Tree billing</td>
+<td>Same facility, so sees the same cases</td>
+</tr>
+<tr>
+<td>Provider</td>
+<td>Aloha front desk</td>
+<td>Hawaii; Dr. Akana has <strong>no fax number</strong></td>
+</tr>
+<tr>
+<td>Provider</td>
+<td>Desert Sun front desk</td>
+<td>Arizona (no daylight saving)</td>
+</tr>
+<tr>
+<td>Provider</td>
+<td>Lakeshore intake</td>
+<td>Illinois; facility enrollment <strong>revoked</strong></td>
+</tr>
+<tr>
+<td>Provider</td>
+<td><strong>Harbor front desk</strong></td>
+<td>Rhode Island; a <strong>Part A-only</strong> facility</td>
+</tr>
+<tr>
+<td>Reviewer</td>
+<td><strong>Marcus Lee, RN</strong></td>
+<td>No conflicts</td>
+</tr>
+<tr>
+<td>Reviewer</td>
+<td><strong>Dr. Priya Nair, MD</strong></td>
+<td><strong>Treats Alice Whitaker</strong> (cannot review her cases)</td>
+</tr>
+<tr>
+<td>Reviewer</td>
+<td>Dr. Elena Rossi, MD</td>
+<td>Treats Franklin Brooks (no login)</td>
+</tr>
+<tr>
+<td>Admin</td>
+<td><strong>Ops Admin</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><em>(Member)</em></td>
+<td>Alice Whitaker, Robert Okafor</td>
+<td>No portal and no password; admins see all member details (section 6). The member API still exists for a future member app</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22-facilities-each-is-enrolled-in-specific-medicare-parts">2.2 Facilities (each is enrolled in specific Medicare parts)</h3>
+<table>
+<thead>
+<tr>
+<th>Facility</th>
+<th>NPI</th>
+<th>Medicare enrollment</th>
+<th>State / time zone</th>
+<th>Requesters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pine Tree Regional Medical Center</td>
+<td><code>1000000012</code></td>
+<td><strong>Part A and Part B</strong> (dual)</td>
+<td>ME / New York</td>
+<td>Dana Whitfield, Chris Landry</td>
+</tr>
+<tr>
+<td>Harbor Rehabilitation Hospital</td>
+<td><code>1000000053</code></td>
+<td><strong>Part A only</strong></td>
+<td>RI / New York</td>
+<td>Owen Fitch</td>
+</tr>
+<tr>
+<td>Aloha Surgery Center</td>
+<td><code>1000000020</code></td>
+<td><strong>Part B only</strong></td>
+<td>HI / Honolulu</td>
+<td>Leilani Kahale</td>
+</tr>
+<tr>
+<td>Desert Sun Neurology Clinic</td>
+<td><code>1000000038</code></td>
+<td><strong>Part B only</strong></td>
+<td>AZ / Phoenix</td>
+<td>Marcus Ibarra</td>
+</tr>
+<tr>
+<td>Lakeshore Home Health</td>
+<td><code>1000000046</code></td>
+<td>Part B, <strong>revoked</strong></td>
+<td>IL / Chicago</td>
+<td>Priya Raman</td>
+</tr>
+</tbody>
+</table>
+<h3 id="23-physicians-and-what-each-one-demonstrates">2.3 Physicians and what each one demonstrates</h3>
+<table>
+<thead>
+<tr>
+<th>Physician</th>
+<th>NPI</th>
+<th>Part of (facility)</th>
+<th>Fax</th>
+<th>Medicare enrollment</th>
+<th>Use it to demonstrate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dr. Naomi Hartwell</td>
+<td><code>2000000010</code></td>
+<td>Pine Tree</td>
+<td>207-555-0140</td>
+<td><strong>Part B only</strong></td>
+<td>Happy path for a <strong>Part B</strong> case</td>
+</tr>
+<tr>
+<td>Dr. Nadia Brennan</td>
+<td><code>2000000085</code></td>
+<td>Pine Tree</td>
+<td>207-555-0146</td>
+<td><strong>Part A only</strong></td>
+<td>Happy path for a <strong>Part A</strong> case</td>
+</tr>
+<tr>
+<td>Dr. Samuel Boateng</td>
+<td><code>2000000028</code></td>
+<td>Pine Tree</td>
+<td>207-555-0141</td>
+<td>Part B <strong>pending</strong></td>
+<td>Physician not eligible</td>
+</tr>
+<tr>
+<td>Dr. Elias Marlowe</td>
+<td><code>2000000093</code></td>
+<td>Harbor</td>
+<td>401-555-0147</td>
+<td><strong>Part A only</strong></td>
+<td>Part A at a Part A-only facility</td>
+</tr>
+<tr>
+<td>Dr. Kalani Akana</td>
+<td><code>2000000036</code></td>
+<td>Aloha</td>
+<td><strong>(none)</strong></td>
+<td>Part B only</td>
+<td>Fax <strong>fails</strong>: no fax number; also "a physician of another facility"</td>
+</tr>
+<tr>
+<td>Dr. Rebecca Ortiz</td>
+<td><code>2000000044</code></td>
+<td>Desert Sun</td>
+<td>602-555-0142</td>
+<td>Part B only</td>
+<td>Happy path in Arizona</td>
+</tr>
+<tr>
+<td>Dr. Victor Lindqvist</td>
+<td><code>2000000051</code></td>
+<td>Desert Sun</td>
+<td>602-555-0143</td>
+<td>Part B <strong>ended 2025-11-25</strong></td>
+<td>Enrollment expired</td>
+</tr>
+<tr>
+<td>Dr. Mei Zhang</td>
+<td><code>2000000069</code></td>
+<td>Lakeshore</td>
+<td>312-555-0144</td>
+<td>Part B only</td>
+<td>(the facility is the problem)</td>
+</tr>
+<tr>
+<td>Dr. Arthur Penn</td>
+<td><code>2000000077</code></td>
+<td><strong>nobody</strong></td>
+<td>207-555-0145</td>
+<td>Part B only</td>
+<td>Not part of any facility</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The rule (one sentence):</strong> you choose the Medicare <strong>part</strong> for the case; then <strong>both the facility and the physician must hold an approved enrollment in that part</strong>
+on the date of service, <strong>and the physician must be part of your facility</strong>. Part A cases use <em>hospital outpatient</em>; Part B cases use <em>physician office, ambulatory surgery center or home</em>.</p>
+<p>Which combinations work (try them in the wizard; section 3.1 has the exact expected messages):</p>
+<table>
+<thead>
+<tr>
+<th>You sign in as (facility)</th>
+<th>Physician (NPI)</th>
+<th>Part A case</th>
+<th>Part B case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pine Tree front desk</td>
+<td>Hartwell <code>2000000010</code></td>
+<td>✗ physician is Part B only</td>
+<td><strong>✓</strong></td>
+</tr>
+<tr>
+<td>Pine Tree front desk</td>
+<td>Brennan <code>2000000085</code></td>
+<td><strong>✓</strong></td>
+<td>✗ physician is Part A only</td>
+</tr>
+<tr>
+<td>Pine Tree front desk</td>
+<td>Boateng <code>2000000028</code></td>
+<td>✗</td>
+<td>✗ enrollment pending</td>
+</tr>
+<tr>
+<td>Pine Tree front desk</td>
+<td><strong>Akana <code>2000000036</code></strong> (works at Aloha)</td>
+<td>✗ <strong>not part of Pine Tree</strong></td>
+<td>✗ <strong>not part of Pine Tree</strong></td>
+</tr>
+<tr>
+<td>Harbor front desk</td>
+<td>Marlowe <code>2000000093</code></td>
+<td><strong>✓</strong></td>
+<td>✗ facility <strong>and</strong> physician are Part A only</td>
+</tr>
+<tr>
+<td>Harbor front desk</td>
+<td>Hartwell (works at Pine Tree)</td>
+<td>✗ not part of Harbor</td>
+<td>✗ not part of Harbor</td>
+</tr>
+<tr>
+<td>Aloha front desk</td>
+<td>Akana</td>
+<td>✗ facility <strong>and</strong> physician are Part B only</td>
+<td><strong>✓</strong></td>
+</tr>
+<tr>
+<td>Aloha front desk</td>
+<td><strong>Hartwell</strong> (works at Pine Tree)</td>
+<td>✗ <strong>not part of Aloha</strong></td>
+<td>✗ <strong>not part of Aloha</strong></td>
+</tr>
+<tr>
+<td>Desert Sun front desk</td>
+<td>Ortiz <code>2000000044</code></td>
+<td>✗</td>
+<td><strong>✓</strong></td>
+</tr>
+<tr>
+<td>Lakeshore intake</td>
+<td>Zhang <code>2000000069</code></td>
+<td>✗</td>
+<td>✗ facility enrollment revoked</td>
+</tr>
+</tbody>
+</table>
+<h3 id="24-members-patients">2.4 Members (patients)</h3>
+<table>
+<thead>
+<tr>
+<th>Member number</th>
+<th>Name</th>
+<th>Date of birth</th>
+<th>Coverage</th>
+<th>Linked to</th>
+<th>Demonstrates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1EG4TE5MK73</code></td>
+<td>Alice M Whitaker</td>
+<td>1948-03-14</td>
+<td>open-ended</td>
+<td>Pine Tree, Harbor</td>
+<td>Happy path; <strong>Dr. Nair treats her</strong></td>
+</tr>
+<tr>
+<td><code>2AB7CD9XY41</code></td>
+<td>Robert Okafor</td>
+<td>1951-09-02</td>
+<td>ends <strong>2027-01-25</strong></td>
+<td>Pine Tree, Desert Sun</td>
+<td>Coverage end date (inclusive)</td>
+</tr>
+<tr>
+<td><code>3QR2ST6UV58</code></td>
+<td>Carol J Nakamura</td>
+<td>1944-11-30</td>
+<td>open-ended</td>
+<td>Aloha</td>
+<td>Linked to a different facility</td>
+</tr>
+<tr>
+<td><code>4WX9YZ1AB22</code></td>
+<td>Dmitri Volkov</td>
+<td>1957-06-21</td>
+<td>ended 2026-08-25</td>
+<td>Pine Tree</td>
+<td>Coverage expired</td>
+</tr>
+<tr>
+<td><code>5CD3EF8GH96</code></td>
+<td>Elena R Santos</td>
+<td>1949-01-08</td>
+<td>starts <strong>2027-03-25</strong></td>
+<td>Desert Sun</td>
+<td>Coverage not started yet</td>
+</tr>
+<tr>
+<td><code>6JK5MN2PQ07</code></td>
+<td>Franklin Brooks</td>
+<td>1953-04-17</td>
+<td>open-ended</td>
+<td>Aloha, Desert Sun</td>
+<td><strong>Dr. Rossi treats him</strong></td>
+</tr>
+<tr>
+<td><code>7RS8TU4VW63</code></td>
+<td>Grace L Delacroix</td>
+<td>1946-08-25</td>
+<td>none</td>
+<td>Pine Tree</td>
+<td>Never covered</td>
+</tr>
+<tr>
+<td><code>8XY1ZA6BC35</code></td>
+<td>Henry Aldridge</td>
+<td>1950-12-03</td>
+<td>open-ended</td>
+<td><strong>nobody</strong></td>
+<td>Not linked to any facility</td>
+</tr>
+</tbody>
+</table>
+<h3 id="25-procedure-codes-and-the-diagnoses-accepted-for-each">2.5 Procedure codes and the diagnoses accepted for each</h3>
+<p>In step 3 you type the <strong>primary CPT/HCPCS first</strong>; the <strong>diagnosis dropdown then lists only the ICD-10 codes accepted for that CPT</strong> (the server enforces the same list).
+The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are the demo reference data (descriptions are this POC's own wording).</p>
+<table>
+<thead>
+<tr>
+<th>CPT / HCPCS</th>
+<th>What it is</th>
+<th># accepted</th>
+<th>Accepted ICD-10 codes (the dropdown)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>64483</code></td>
+<td>Epidural steroid injection through the nerve opening, lumbar/sacral, first level</td>
+<td>17</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M54.12</code>, <code>M54.17</code>, <code>M48.061</code>, <code>M51.16</code>, <code>M96.1</code>, <code>M47.26</code>, <code>M54.14</code>, <code>G47.33</code>, <code>M80.08XA</code>, <code>M47.816</code>, <code>M48.02</code>, <code>M99.53</code>, <code>M51.360</code>, <code>M43.16</code>, <code>M99.73</code></td>
+</tr>
+<tr>
+<td><code>62323</code></td>
+<td>Epidural injection between the vertebrae, lumbar/sacral, with imaging</td>
+<td>16</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M54.12</code>, <code>M54.17</code>, <code>M48.061</code>, <code>M51.16</code>, <code>M96.1</code>, <code>M47.26</code>, <code>M54.14</code>, <code>M80.08XA</code>, <code>M47.816</code>, <code>M48.02</code>, <code>M99.53</code>, <code>M51.360</code>, <code>M43.16</code>, <code>M99.73</code></td>
+</tr>
+<tr>
+<td><code>64484</code></td>
+<td>Epidural steroid injection through the nerve opening, lumbar/sacral, each added level</td>
+<td>15</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M54.12</code>, <code>M54.17</code>, <code>M48.061</code>, <code>M51.16</code>, <code>M96.1</code>, <code>M47.26</code>, <code>M54.14</code>, <code>M47.816</code>, <code>M48.02</code>, <code>M99.53</code>, <code>M51.360</code>, <code>M43.16</code>, <code>M99.73</code></td>
+</tr>
+<tr>
+<td><code>62321</code></td>
+<td>Epidural injection between the vertebrae, cervical/thoracic, with imaging</td>
+<td>13</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M54.12</code>, <code>M54.17</code>, <code>M48.061</code>, <code>M51.16</code>, <code>M96.1</code>, <code>M47.26</code>, <code>M54.14</code>, <code>M80.08XA</code>, <code>M47.816</code>, <code>M48.02</code>, <code>M51.360</code></td>
+</tr>
+<tr>
+<td><code>64479</code></td>
+<td>Epidural steroid injection through the nerve opening, cervical/thoracic, first level</td>
+<td>6</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M54.12</code>, <code>M96.1</code>, <code>M54.14</code>, <code>M48.02</code></td>
+</tr>
+<tr>
+<td><code>15271</code></td>
+<td>Skin substitute graft, trunk/arms/legs, first 25 sq cm</td>
+<td>1</td>
+<td><code>E11.621</code></td>
+</tr>
+<tr>
+<td><code>15275</code></td>
+<td>Skin substitute graft, face/neck/hands/feet/genitalia, first 25 sq cm</td>
+<td>1</td>
+<td><code>E11.621</code></td>
+</tr>
+<tr>
+<td><code>64561</code></td>
+<td>Sacral nerve neurostimulator electrode placement</td>
+<td>3</td>
+<td><code>M54.12</code>, <code>N39.41</code>, <code>N39.3</code></td>
+</tr>
+<tr>
+<td><code>57288</code></td>
+<td>Bladder neck sling procedure for incontinence</td>
+<td>2</td>
+<td><code>N39.41</code>, <code>N39.3</code></td>
+</tr>
+<tr>
+<td><code>22514</code></td>
+<td>Percutaneous vertebral augmentation (cement), lumbar</td>
+<td>5</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M96.1</code>, <code>M80.08XA</code>, <code>M47.816</code></td>
+</tr>
+<tr>
+<td><code>22513</code></td>
+<td>Percutaneous vertebral augmentation (cement), thoracic</td>
+<td>3</td>
+<td><code>M48.061</code>, <code>M80.08XA</code>, <code>M47.816</code></td>
+</tr>
+<tr>
+<td><code>64480</code></td>
+<td>Epidural steroid injection through the nerve opening, cervical/thoracic, each added level</td>
+<td>6</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M54.12</code>, <code>M96.1</code>, <code>M54.14</code>, <code>M48.02</code></td>
+</tr>
+<tr>
+<td><code>64582</code></td>
+<td>Hypoglossal nerve stimulator implantation for sleep apnea</td>
+<td>1</td>
+<td><code>G47.33</code></td>
+</tr>
+<tr>
+<td><code>54405</code></td>
+<td>Inflatable penile prosthesis insertion</td>
+<td>1</td>
+<td><code>N39.3</code></td>
+</tr>
+<tr>
+<td><code>15272</code></td>
+<td>Skin substitute graft, trunk/arms/legs, each additional 25 sq cm</td>
+<td>1</td>
+<td><code>E11.621</code></td>
+</tr>
+<tr>
+<td><code>64581</code></td>
+<td>Open implantation of a sacral nerve neurostimulator electrode array</td>
+<td>3</td>
+<td><code>N39.41</code>, <code>G47.33</code>, <code>N39.3</code></td>
+</tr>
+<tr>
+<td><code>64590</code></td>
+<td>Insertion or replacement of a peripheral or gastric neurostimulator generator</td>
+<td>3</td>
+<td><code>M96.1</code>, <code>N39.41</code>, <code>N39.3</code></td>
+</tr>
+<tr>
+<td><code>C8007</code></td>
+<td>Hypoglossal nerve stimulator with sensing lead (hospital outpatient)</td>
+<td>1</td>
+<td><code>G47.33</code></td>
+</tr>
+<tr>
+<td><code>64493</code></td>
+<td>Facet joint injection, lumbar/sacral, first level, with imaging</td>
+<td>9</td>
+<td><code>M54.16</code>, <code>M48.062</code>, <code>M54.12</code>, <code>M54.17</code>, <code>M48.061</code>, <code>M47.26</code>, <code>M54.14</code>, <code>M47.816</code>, <code>M43.16</code></td>
+</tr>
+<tr>
+<td><code>15276</code></td>
+<td>Skin substitute graft, face/neck/hands/feet/genitalia, each additional 25 sq cm</td>
+<td>1</td>
+<td><code>E11.621</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Valid code that does NOT need prior auth (rejected on purpose):</strong> <code>99213</code> office visit. It has no accepted diagnoses, so as a <em>primary</em> code the wizard offers none; as an <em>additional</em> code the server rejects it.</li>
+<li><strong>Valid format but unknown (rejected):</strong> <code>12345</code>.</li>
+<li><strong>Only the primary CPT drives the diagnosis list.</strong> Additional CPTs need not pair with the diagnosis.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>ICD-10</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>M54.16</code></td>
+<td>Radiculopathy, lumbar region</td>
+</tr>
+<tr>
+<td><code>M54.17</code></td>
+<td>Radiculopathy, lumbosacral region</td>
+</tr>
+<tr>
+<td><code>M54.12</code></td>
+<td>Radiculopathy, cervical region</td>
+</tr>
+<tr>
+<td><code>M54.14</code></td>
+<td>Radiculopathy, thoracic region</td>
+</tr>
+<tr>
+<td><code>M48.061</code></td>
+<td>Spinal stenosis, lumbar, without neurogenic claudication</td>
+</tr>
+<tr>
+<td><code>M48.062</code></td>
+<td>Spinal stenosis, lumbar, with neurogenic claudication</td>
+</tr>
+<tr>
+<td><code>M48.02</code></td>
+<td>Spinal stenosis, cervical region</td>
+</tr>
+<tr>
+<td><code>M51.16</code></td>
+<td>Disc disorder with radiculopathy, lumbar</td>
+</tr>
+<tr>
+<td><code>M51.360</code></td>
+<td>Disc degeneration, lumbar, with discogenic back pain only</td>
+</tr>
+<tr>
+<td><code>M47.26</code></td>
+<td>Spondylosis with radiculopathy, lumbar</td>
+</tr>
+<tr>
+<td><code>M47.816</code></td>
+<td>Spondylosis without myelopathy or radiculopathy, lumbar</td>
+</tr>
+<tr>
+<td><code>M43.16</code></td>
+<td>Spondylolisthesis, lumbar</td>
+</tr>
+<tr>
+<td><code>M99.53</code></td>
+<td>Disc stenosis of the neural canal, lumbar</td>
+</tr>
+<tr>
+<td><code>M99.73</code></td>
+<td>Connective tissue and disc stenosis of the foramina, lumbar</td>
+</tr>
+<tr>
+<td><code>M96.1</code></td>
+<td>Postlaminectomy syndrome</td>
+</tr>
+<tr>
+<td><code>M80.08XA</code></td>
+<td>Age-related osteoporosis with vertebral fracture, initial encounter</td>
+</tr>
+<tr>
+<td><code>E11.621</code></td>
+<td>Type 2 diabetes with foot ulcer</td>
+</tr>
+<tr>
+<td><code>N39.41</code></td>
+<td>Urge urinary incontinence</td>
+</tr>
+<tr>
+<td><code>N39.3</code></td>
+<td>Stress urinary incontinence</td>
+</tr>
+<tr>
+<td><code>G47.33</code></td>
+<td>Obstructive sleep apnea</td>
+</tr>
+</tbody>
+</table>
+<h3 id="26-the-six-demo-cases-after-make-seed-showcase">2.6 The six demo cases after <code>make seed-showcase</code></h3>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Patient</th>
+<th>Facility / physician</th>
+<th>Procedures (primary first) · diagnosis</th>
+<th>Date of service</th>
+<th>Status</th>
+<th>Reviewer</th>
+<th>Letters</th>
+<th>Why it exists</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PA-00000001</td>
+<td>Alice Whitaker</td>
+<td>Pine Tree / <strong>Dr. Brennan</strong> (<strong>Part A</strong>)</td>
+<td><code>22514</code>, <code>64493</code> · <code>M80.08XA</code></td>
+<td>2026-12-16</td>
+<td>ready_for_review</td>
+<td>unassigned</td>
+<td>n/a</td>
+<td>In the queue; Dr. Nair must <strong>not</strong> see it; the Part A demo case (the other five are Part B)</td>
+</tr>
+<tr>
+<td>PA-00000002</td>
+<td>Carol Nakamura</td>
+<td>Aloha / Dr. Akana</td>
+<td><code>64483</code>, <code>64484</code> · <code>M54.16</code></td>
+<td>2026-12-09</td>
+<td>ready_for_review</td>
+<td>unassigned</td>
+<td>n/a</td>
+<td>In the queue for everyone</td>
+</tr>
+<tr>
+<td>PA-00000003</td>
+<td>Robert Okafor</td>
+<td>Desert Sun / Dr. Ortiz</td>
+<td><code>64479</code> · <code>M54.12</code></td>
+<td>2026-12-25</td>
+<td>ready_for_review</td>
+<td><strong>Marcus Lee</strong> (assigned by admin)</td>
+<td>n/a</td>
+<td>Assigned work; also a <strong>duplicate-rule</strong> example (pending)</td>
+</tr>
+<tr>
+<td>PA-00000004</td>
+<td>Robert Okafor</td>
+<td>Pine Tree / Dr. Hartwell</td>
+<td><code>64483</code> · <code>M54.16</code></td>
+<td><strong>2026-12-05</strong></td>
+<td><strong>affirm</strong></td>
+<td>Dr. Rossi</td>
+<td><strong>Sent</strong>, fax delivered</td>
+<td>Finished happy path; blocks new <code>64483</code> cases for Bob <strong>today through 2026-12-05</strong></td>
+</tr>
+<tr>
+<td>PA-00000005</td>
+<td>Robert Okafor</td>
+<td>Pine Tree / Dr. Hartwell</td>
+<td><code>62323</code>, <code>64484</code> · <code>M48.062</code></td>
+<td><strong>2026-12-07</strong></td>
+<td><strong>non_affirm</strong></td>
+<td>Marcus Lee</td>
+<td><strong>HELD</strong></td>
+<td>Try <strong>Send letters</strong>; blocks new <code>62323</code> / <code>64484</code> cases through 2026-12-07 (status shown as <em>ready for review</em> while held)</td>
+</tr>
+<tr>
+<td>PA-00000006</td>
+<td>Franklin Brooks</td>
+<td>Aloha / Dr. Akana</td>
+<td><code>64493</code> · <code>M54.16</code></td>
+<td>2026-12-04</td>
+<td><strong>dismissal</strong></td>
+<td>Marcus Lee</td>
+<td>Sent, <strong>fax failed</strong> (no fax number)</td>
+<td>Failed delivery visible to admin; a <strong>dismissal never blocks</strong> a new case</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="3-provider-portal">3. Provider portal</h2>
+<p>Choose <strong>Provider portal</strong>, then the facility <strong>Pine Tree Regional Medical Center</strong> (as <strong>Pine Tree front desk</strong>). The top bar shows <em>Provider portal</em> and the facility's name; the page header shows its NPI and Medicare parts. Four tabs: <strong>New request</strong> (the wizard), <strong>Cases</strong>, <strong>Physicians</strong> and <strong>Members</strong>.</p>
+<pre class="mermaid">flowchart TD
+  S0[&quot;Sign in as a provider user&quot;] --&gt; W1
+  subgraph WIZ[&quot;New prior authorization wizard&quot;]
+    W1[&quot;Step 1: Provider and facility&lt;br/&gt;facility NPI, physician NPI, Medicare part A/B, place, date&quot;]
+    W2[&quot;Step 2: Member&lt;br/&gt;number, name, DOB&quot;]
+    W3[&quot;Step 3: Clinical details&lt;br/&gt;ICD-10, primary CPT, extra CPTs, requester, note&quot;]
+    W4[&quot;Step 4: PDF and submit&quot;]
+    W1 --&gt;|&quot;Check eligibility: facility + physician green, part and date OK.&lt;br/&gt;Edit anything afterwards and the check is void&quot;| W1N[&quot;Next enabled&quot;] --&gt; W2
+    W2 --&gt;|&quot;Check member: green&quot;| W2N[&quot;Next enabled&quot;] --&gt; W3
+    W3 --&gt;|&quot;diagnosis + primary CPT + requester filled&quot;| W3N[&quot;Next enabled&quot;] --&gt; W4
+    W4 --&gt;|&quot;choose PDF, Create case&quot;| CREATE{&quot;Server validates&lt;br/&gt;everything&quot;}
+  end
+  CREATE --&gt;|&quot;all good&quot;| OK[&quot;Green banner: Case PA-... created&lt;br/&gt;status Ready for review&quot;]
+  CREATE --&gt;|&quot;problems&quot;| ERR[&quot;Red box lists EVERY problem + the fix + tracking id&lt;br/&gt;(use Back to correct, checks are NOT used up)&quot;]
+  OK --&gt; LIST[&quot;Cases tab: your facility's cases&quot;]
+  LIST --&gt; DETAIL[&quot;Click a row: case detail&lt;br/&gt;procedures, PDF, letter (after admin sends)&quot;]
+</pre>
+<h3 id="30-choosing-a-facility-and-asking-to-add-a-new-one">3.0 Choosing a facility, and asking to add a new one</h3>
+<pre class="mermaid">flowchart TD
+  H[&quot;Home: Provider portal&quot;] --&gt; PK[&quot;'Which facility are you working for?'&lt;br/&gt;one card per approved facility&quot;]
+  PK --&gt;|&quot;click a facility / staff name&quot;| IN[&quot;That facility's portal only&lt;br/&gt;no switcher, only Sign out&quot;]
+  PK --&gt;|&quot;Request a new facility&quot;| RQ[&quot;Form: name, NPI, type, state, time zone,&lt;br/&gt;first staff name, Part A/B details&quot;]
+  RQ --&gt; W[&quot;'Request received': NOTHING exists yet&quot;]
+  W --&gt; AD{&quot;Admin: Registry, Facility requests&quot;}
+  AD --&gt;|&quot;approve&quot;| OK[&quot;Facility + first login + enrollments created&lt;br/&gt;appears in the picker&quot;]
+  AD --&gt;|&quot;reject + reason&quot;| NO[&quot;Nothing is created&quot;]
+</pre>
+<p><em>Starting point: the home screen.</em></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0.1</td>
+<td>Click <strong>Provider portal</strong></td>
+<td><em>Which facility are you working for?</em> with a card for each facility (Aloha, Desert Sun, Harbor, Lakeshore, Pine Tree …) and a dashed <strong>Request a new facility</strong> card. Nothing is shown about any facility beyond its name and state.</td>
+</tr>
+<tr>
+<td>P0.2</td>
+<td>Click <strong>Aloha Surgery Center</strong>, sign in as <code>aloha.frontdesk</code></td>
+<td>You are in Aloha's portal. The top bar shows <em>Aloha Surgery Center</em>. <strong>Nothing from Pine Tree appears anywhere</strong> (physicians: only Dr. Akana; members: only Aloha's). There is no facility switcher.</td>
+</tr>
+<tr>
+<td>P0.3</td>
+<td>Click <strong>Sign out</strong></td>
+<td>Back to the three portal cards. To work for another facility you choose it and sign in with <em>its</em> account.</td>
+</tr>
+<tr>
+<td>P0.4</td>
+<td><strong>Provider portal → Request a new facility</strong>: <strong>Test NPI</strong>, name <code>Maple Grove Orthopedics</code>, first staff <code>Maple front desk</code>, username <code>maple.frontdesk</code>, password <code>Passw0rd!x</code>, Part B with Medicare ID <code>FB900001</code> → <strong>Send request for approval</strong></td>
+<td><em>Request received. … Nothing is set up until an admin approves.</em> <strong>Back to facilities</strong>: Maple Grove is <strong>not</strong> in the list, and <code>maple.frontdesk</code> cannot sign in anywhere yet.</td>
+</tr>
+<tr>
+<td>P0.5</td>
+<td>After the admin approves it (A10.1): <strong>Provider portal</strong> → <em>Maple Grove Orthopedics</em> → <code>maple.frontdesk</code> / <code>Passw0rd!x</code></td>
+<td>You are in; the page shows <em>Medicare Part B</em> and empty Physicians / Members tabs.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="31-step-1-provider-and-facility-eligibility">3.1 Step 1: provider and facility eligibility</h3>
+<p><strong>You see:</strong> a line telling you which Medicare parts your facility is enrolled in, then six fields:
+<em>Facility NPI</em> (pre-filled, editable), <em>Rendering physician NPI</em> (type any NPI; the list suggests your facility's physicians and their parts),
+<em>Medicare part for this case</em> (Part B / Part A), <em>Place of service</em> (choices depend on the part), <em>Planned date of service</em>, and <strong>Check eligibility</strong>.</p>
+<p><strong>Safeguards you can feel in this step</strong></p>
+<table>
+<thead>
+<tr>
+<th>Safeguard</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>No back dates</strong></td>
+<td>The date picker will not offer days before today (in the <strong>facility's</strong> time zone) or after today + 12 months. If you type a past date anyway, a red message appears and <strong>Check eligibility</strong> is disabled. The server enforces the same rule.</td>
+</tr>
+<tr>
+<td><strong>Typed details are really checked</strong></td>
+<td>You may type any facility NPI or physician NPI. Wrong ones come back red with a reason, and <strong>Next stays disabled</strong>.</td>
+</tr>
+<tr>
+<td><strong>A physician must be part of YOUR facility</strong></td>
+<td>A physician of another facility is refused: <em>The physician with NPI … is not part of Pine Tree Regional Medical Center and cannot be the rendering physician for this case.</em> Nothing else is revealed about them (no name, workplace or enrollments), even though they are a real physician.</td>
+</tr>
+<tr>
+<td><strong>Part-specific providers</strong></td>
+<td>You choose Part A or Part B. The facility <strong>and</strong> the physician must each hold an approved enrollment in <strong>that</strong> part. A Part B-only physician or facility cannot open a Part A case, and the reverse. The red message says which part they <em>do</em> hold ("enrolled in Part B only").</td>
+</tr>
+<tr>
+<td><strong>Place must suit the part</strong></td>
+<td>Part A → <em>Hospital outpatient</em> only. Part B → <em>Physician office / Ambulatory surgery center / Home</em>. Changing the part changes the place list.</td>
+</tr>
+<tr>
+<td><strong>A passing check expires the moment you edit anything</strong></td>
+<td>Change the facility, physician, part, place or date after a green result and a yellow note appears (<em>You changed the details after the last check</em>), the result is hidden and <strong>Next is disabled</strong> until you check again.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Backend</strong> (<code>POST /v1/provider/eligibility/provider</code>):</p>
+<pre class="mermaid">flowchart TD
+  IN[&quot;facility NPI, physician NPI,&lt;br/&gt;Medicare part A or B, place of service, date&quot;] --&gt; D{&quot;Date today or later,&lt;br/&gt;within 12 months?&lt;br/&gt;(today in the FACILITY's time zone)&quot;}
+  D --&gt;|no| DR[&quot;reason: date in past / too far ahead&quot;]
+  IN --&gt; PL{&quot;Place suits the part?&lt;br/&gt;A: hospital outpatient&lt;br/&gt;B: office, surgery center, home&quot;}
+  PL --&gt;|no| PLR[&quot;PLACE_PART_MISMATCH&quot;]
+  IN --&gt; F1{&quot;Valid NPI check digit?&quot;}
+  F1 --&gt;|no| FR1[&quot;INVALID_NPI&quot;]
+  F1 --&gt;|yes| F2{&quot;Is it YOUR facility's NPI?&quot;}
+  F2 --&gt;|no| FR2[&quot;FACILITY_NPI_MISMATCH&lt;br/&gt;(never says whose NPI it is)&quot;]
+  F2 --&gt;|yes| F3{&quot;Facility holds an APPROVED enrollment&lt;br/&gt;in the chosen part covering the date?&quot;}
+  F3 --&gt;|no| FR3[&quot;NO_APPROVED_ENROLLMENT&lt;br/&gt;(pending / revoked / expired / enrolled in the other part only / none)&quot;]
+  IN --&gt; P1{&quot;Physician NPI valid and on file?&quot;}
+  P1 --&gt;|no| PR1[&quot;INVALID_NPI / PROVIDER_NOT_FOUND&quot;]
+  P1 --&gt;|yes| P2{&quot;Physician is PART OF YOUR facility?&quot;}
+  P2 --&gt;|no| PR2[&quot;PHYSICIAN_NOT_AFFILIATED&lt;br/&gt;(nothing else revealed)&quot;]
+  P2 --&gt;|yes| P3{&quot;Physician holds an APPROVED enrollment&lt;br/&gt;in the SAME part covering the date?&quot;}
+  P3 --&gt;|no| PR3[&quot;NO_APPROVED_ENROLLMENT&quot;]
+  F3 --&gt;|yes| OK[&quot;eligible&quot;]
+  P3 --&gt;|yes| OK
+  OK --&gt; SAVE[(&quot;eligibility_checks row&lt;br/&gt;saved EVEN IF it failed&quot;)]
+</pre>
+<p><strong>Stored:</strong> one <code>eligibility_checks</code> row: <code>kind='provider'</code>, <code>performed_by</code>, <code>facility_id</code>, <code>date_of_service</code>, <strong><code>part_type</code></strong>, <code>place_of_service</code>, <code>physician_id</code>,
+<code>facility_enrollment_id</code>, <code>physician_enrollment_id</code> (the exact enrollments relied upon, both of the chosen part), <code>eligible</code> (true/false), <code>request</code> (what you sent) and <code>result</code>
+(what you were shown) as JSON, <code>tracking_id</code>. The row can never be edited or deleted. The part later becomes <code>case_metadata.part_type</code>, and the <strong>database refuses</strong> a case whose
+enrollments are not of that part or whose physician is not part of the facility.</p>
+<p><strong>Check it:</strong></p>
+<pre><code class="language-bash">docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -c \
+ &quot;select kind, eligible, part_type, date_of_service, place_of_service, result-&gt;&gt;'eligible' as shown_eligible, created_at from eligibility_checks order by created_at desc limit 3&quot;
+</code></pre>
+<p><em>Sign in as <strong>Pine Tree front desk</strong> unless stated. Today = 2026-11-25. Default date of service is today + 21 days.</em></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1.1</td>
+<td>Physician NPI <code>2000000010</code> (Hartwell), part <strong>B</strong>, <em>Physician office</em>, default date → <strong>Check eligibility</strong></td>
+<td>Two green <strong>Eligible</strong> cards. Facility <em>Part B · Northeast MAC</em>; physician <em>Part B</em>. <strong>Next</strong> enabled.</td>
+</tr>
+<tr>
+<td>P1.2</td>
+<td>Physician <code>2000000085</code> (Brennan), part <strong>A</strong> (place becomes <em>Hospital outpatient</em>)</td>
+<td>Eligible; both cards show <strong>Part A</strong>.</td>
+</tr>
+<tr>
+<td>P1.3</td>
+<td>Part <strong>A</strong> with Hartwell <code>2000000010</code></td>
+<td>Physician red: <em>No approved Medicare Part A enrollment … (enrolled in Part B only)</em>; facility stays green. <strong>Next disabled.</strong></td>
+</tr>
+<tr>
+<td>P1.4</td>
+<td>Part <strong>B</strong> with Brennan <code>2000000085</code></td>
+<td>Physician red: <em>No approved Medicare Part B enrollment … (enrolled in Part A only)</em>. Next disabled.</td>
+</tr>
+<tr>
+<td>P1.5</td>
+<td><strong>F1 / P3 test.</strong> Physician <code>2000000036</code> (Dr. Akana, who works at <em>Aloha</em>)</td>
+<td>Physician red: <em>The physician with NPI 2000000036 is not part of Pine Tree Regional Medical Center and cannot be the rendering physician for this case.</em> No name, no enrollment shown. Facility green. <strong>Next disabled.</strong></td>
+</tr>
+<tr>
+<td>P1.6</td>
+<td>Sign in as <strong>Aloha front desk</strong>, physician <code>2000000010</code> (Hartwell, who works at Pine Tree)</td>
+<td><em>… is not part of Aloha Surgery Center …</em> (the reverse direction). Next disabled.</td>
+</tr>
+<tr>
+<td>P1.7</td>
+<td>Sign in as <strong>Harbor front desk</strong> (Part A-only facility). Part <strong>A</strong> with <code>2000000093</code> (Marlowe)</td>
+<td>Eligible. Switch to part <strong>B</strong> → facility <strong>and</strong> physician red (<em>enrolled in Part A only</em>).</td>
+</tr>
+<tr>
+<td>P1.8</td>
+<td>Sign in as <strong>Aloha front desk</strong>, part <strong>A</strong> with <code>2000000036</code> (Akana)</td>
+<td>Facility red <em>(enrolled in Part B only)</em> <strong>and</strong> physician red. A Part B facility cannot open a Part A case.</td>
+</tr>
+<tr>
+<td>P1.9</td>
+<td>Sign in as <strong>Aloha front desk</strong>, part <strong>B</strong> with <code>2000000036</code></td>
+<td>Eligible (Aloha is Part B).</td>
+</tr>
+<tr>
+<td>P1.10</td>
+<td>Physician <code>2000000028</code> (Dr. Boateng)</td>
+<td>Physician red: <em>… (status is 'pending')</em>.</td>
+</tr>
+<tr>
+<td>P1.11</td>
+<td>Physician <code>2000000077</code> (Dr. Penn, works nowhere)</td>
+<td><em>… is not part of Pine Tree Regional Medical Center …</em></td>
+</tr>
+<tr>
+<td>P1.12</td>
+<td>Physician <code>1234567890</code> or <code>2000000010x</code></td>
+<td><em>'…' is not a valid NPI (10 digits with a valid check digit).</em> Next disabled.</td>
+</tr>
+<tr>
+<td>P1.13</td>
+<td>A valid NPI that is not a physician of ours, e.g. <code>1000000012</code> in the physician box</td>
+<td><em>No physician with NPI … was found in our records.</em></td>
+</tr>
+<tr>
+<td>P1.14</td>
+<td>Facility NPI <code>1000000020</code> (Aloha's)</td>
+<td>Facility red: <em>This NPI is not your facility's NPI.</em> (no hint it belongs to Aloha)</td>
+</tr>
+<tr>
+<td>P1.15</td>
+<td>Facility NPI <code>1234567890</code></td>
+<td><em>'1234567890' is not a valid NPI (10 digits with a valid check digit).</em></td>
+</tr>
+<tr>
+<td>P1.16</td>
+<td><strong>Back dates.</strong> Open the date picker</td>
+<td>Days before <strong>2026-11-25</strong> are greyed out; nothing after <strong>2027-11-25</strong> can be chosen.</td>
+</tr>
+<tr>
+<td>P1.17</td>
+<td>Type <code>2020-01-01</code> into the date box</td>
+<td>Red <em>Back dates are not allowed. Today at your facility is 2026-11-25; choose today or later.</em> <strong>Check eligibility</strong> disabled. Typing <strong>today's date</strong> is accepted.</td>
+</tr>
+<tr>
+<td>P1.18</td>
+<td>Switch the <strong>Medicare part</strong> and look at <em>Place of service</em></td>
+<td>Part <strong>A</strong> offers only <em>Hospital outpatient</em>; Part <strong>B</strong> offers <em>Physician office / Ambulatory surgery center / Home</em>. (Via Swagger, Part A with <code>physician_office</code> returns <code>PLACE_PART_MISMATCH</code>: <em>A Part A case cannot be performed at 'physician office'</em>.)</td>
+</tr>
+<tr>
+<td>P1.19</td>
+<td>Pass a check (P1.1), then change <strong>anything</strong> (physician NPI, part, place or date)</td>
+<td>Yellow <em>You changed the details after the last check</em>, green cards disappear, <strong>Next disabled</strong> until you check again. Change it back and re-check to continue.</td>
+</tr>
+<tr>
+<td>P1.20</td>
+<td>Sign in as <strong>Lakeshore intake</strong>, Dr. Zhang <code>2000000069</code>, part B</td>
+<td>Facility red: <em>… (status is 'revoked')</em>.</td>
+</tr>
+<tr>
+<td>P1.21</td>
+<td>Sign in as <strong>Desert Sun front desk</strong>, Dr. Lindqvist <code>2000000051</code>, part B</td>
+<td>Physician red: <em>… (it does not cover the date of service)</em>.</td>
+</tr>
+<tr>
+<td>P1.22</td>
+<td>Look at <code>eligibility_checks</code> after the above</td>
+<td>Every check is stored, failed ones too (<code>eligible = false</code>), each with its <code>part_type</code>. This is what support uses later.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="32-step-2-member-eligibility">3.2 Step 2: member eligibility</h3>
+<p><strong>You see:</strong> <em>Member number, First name, Last name, Date of birth</em>, a hint with demo members, button <strong>Check member</strong>. The date of service is the one from step 1.</p>
+<p><strong>You do:</strong> <code>1EG4TE5MK73</code>, Alice, Whitaker, 1948-03-14 → <strong>Check member</strong>.</p>
+<p><strong>Backend</strong> (<code>POST /v1/provider/eligibility/member</code>): find the member by number <strong>among patients linked to your facility</strong>; require first name, last name and
+date of birth to match; then look for a coverage period containing the date of service (start and end both inclusive).</p>
+<p><strong>Stored:</strong> one <code>eligibility_checks</code> row, <code>kind='member'</code>, <code>member_id</code>, <code>eligible</code>, <code>result</code> (member summary, plan, dates, reasons). The <strong>date of birth is
+deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P2.1</td>
+<td>Alice's details (above)</td>
+<td>Green <strong>Eligible</strong>: <em>Alice M Whitaker · 1EG4TE5MK73 · DOB 1948-03-14</em>; <em>Oxbridge Medicare Advantage PPO · active · 2024-11-25 → open</em>.</td>
+</tr>
+<tr>
+<td>P2.2</td>
+<td>Same but DOB 1948-03-15</td>
+<td>Red: <em>No member matching this member number, name and date of birth is linked to your facility.</em></td>
+</tr>
+<tr>
+<td>P2.3</td>
+<td>Number <code>DOES-NOT-EXIST</code></td>
+<td><strong>Same message</strong> as P2.2 (nobody can probe which numbers exist).</td>
+</tr>
+<tr>
+<td>P2.4</td>
+<td>Carol Nakamura <code>3QR2ST6UV58</code> (belongs to Aloha)</td>
+<td><strong>Same message</strong> (not your patient).</td>
+</tr>
+<tr>
+<td>P2.5</td>
+<td>Henry Aldridge <code>8XY1ZA6BC35</code> (linked to nobody)</td>
+<td><strong>Same message.</strong></td>
+</tr>
+<tr>
+<td>P2.6</td>
+<td>Dmitri Volkov <code>4WX9YZ1AB22</code>, 1957-06-21</td>
+<td><em>The member has no active coverage on …</em> (his coverage ended 2026-08-25).</td>
+</tr>
+<tr>
+<td>P2.7</td>
+<td>Grace Delacroix <code>7RS8TU4VW63</code>, 1946-08-25</td>
+<td>No active coverage (none on file).</td>
+</tr>
+<tr>
+<td>P2.8</td>
+<td>Go <strong>Back</strong>, set date of service <strong>2027-01-25</strong>, re-check step 1; then Robert Okafor <code>2AB7CD9XY41</code>, 1951-09-02</td>
+<td><strong>Eligible</strong>: coverage end date is inclusive.</td>
+</tr>
+<tr>
+<td>P2.9</td>
+<td>Same, but date <strong>2027-01-26</strong></td>
+<td><strong>Not eligible</strong>: no coverage on 2027-01-26.</td>
+</tr>
+<tr>
+<td>P2.10</td>
+<td>Desert Sun front desk, Elena Santos <code>5CD3EF8GH96</code>, 1949-01-08, date <strong>2026-12-15</strong></td>
+<td>No active coverage (starts 2027-03-25). With date <strong>2027-04-01</strong> → eligible.</td>
+</tr>
+<tr>
+<td>P2.11</td>
+<td>Re-run step 1 after a good step 2</td>
+<td>The step-2 result is cleared; you must re-check the member (the two checks must share one date of service).</td>
+</tr>
+<tr>
+<td>P2.12</td>
+<td>After a green member result, change the first name, date of birth or any member field</td>
+<td>Yellow <em>You changed the details after the last check</em>; <strong>Next disabled</strong> until you click <strong>Check member</strong> again.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="33-step-3-clinical-details">3.3 Step 3: clinical details</h3>
+<p><strong>You see, top to bottom:</strong> <em>Primary CPT / HCPCS</em> (search-as-you-type) + <em>Units</em>, then <em>Diagnosis (ICD-10), as accepted for this CPT</em> (a dropdown that stays disabled until the CPT is a known code),
+<strong>+ Add additional CPT code</strong> (extra lines with units, removable), <em>Requested by</em> (your facility's requesters) and <em>Clinical note (internal)</em>.</p>
+<p><strong>Backend while you work:</strong>
+* <code>GET /v1/provider/reference/procedure-codes?q=</code> searches the CPT table.
+* <code>GET /v1/provider/reference/diagnosis-codes?procedure_code=64483</code> returns <strong>only the diagnoses paired with that CPT</strong> (<code>procedure_diagnosis_pairs</code>). Change the CPT and the list changes; a diagnosis that no longer fits is cleared.
+* <code>POST /v1/provider/cases/precheck</code> (about 0.3 s after you stop typing) applies the <strong>duplicate rules</strong> (section 3.6) to the codes you entered and returns any conflicts. If there are any, a red box appears and <strong>Next is disabled</strong>. Nothing is saved.
+* <code>GET /v1/provider/context</code> supplies the requesters.</p>
+<p><strong>Next</strong> is enabled once a primary CPT, a diagnosis from its list and a requester are chosen <strong>and</strong> no duplicate conflict is shown.</p>
+<h3 id="34-step-4-pdf-and-submit-this-is-where-the-case-is-created">3.4 Step 4: PDF and submit (this is where the case is created)</h3>
+<p><strong>You see:</strong> a file chooser (PDF, max 10 MB), <strong>Priority</strong> (standard: review due in 7 days; expedited: 2 days) and an optional <strong>Service end date</strong>, a <strong>Summary</strong> box, <strong>Create case</strong>. The case also records its type (<code>PA</code>), its request type (<code>Initial</code>, or <code>Resubmission</code> when it follows a <em>dismissed</em> case for the same facility, physician and patient, linked back to it) and that it was created via the portal.</p>
+<p><strong>Backend, in order</strong> when you click <strong>Create case</strong>:</p>
+<pre class="mermaid">sequenceDiagram
+  autonumber
+  participant UI
+  participant API
+  participant DB
+  participant FS as File storage
+  UI-&gt;&gt;API: POST /v1/provider/documents (multipart PDF)
+  API-&gt;&gt;API: check it really is a PDF (first bytes), size, safe filename
+  API-&gt;&gt;FS: save backend/storage/&lt;facility&gt;/&lt;doc-id&gt;.pdf
+  API-&gt;&gt;DB: insert documents (sha256, size, original filename)
+  API--&gt;&gt;UI: document id
+  UI-&gt;&gt;API: POST /v1/provider/cases (Idempotency-Key, both check ids, codes, requester, document id)
+  API-&gt;&gt;DB: load both eligibility checks, requester, document, procedure codes
+  API-&gt;&gt;API: validate EVERYTHING and collect all problems
+  alt any problem
+    API-&gt;&gt;DB: insert submission_attempts (rejected, errors) and COMMIT
+    API--&gt;&gt;UI: 422 with every error, its field and the fix, plus tracking id
+  else all good
+    API-&gt;&gt;DB: insert cases (ready_for_review) + case_metadata (all dimension FKs)
+    API-&gt;&gt;DB: insert case_procedures (line 1 = primary, rest additional)
+    API-&gt;&gt;DB: insert audit_events (created)
+    API-&gt;&gt;DB: insert submission_attempts (accepted)
+    API--&gt;&gt;UI: 201 case
+  end
+</pre>
+<p><strong>What the server verifies</strong> (all at once, so you get every problem in one response):
+the two check ids are <strong>yours, passing, under 60 minutes old, never used for another case</strong>, and for the <strong>same date of service</strong>; requester belongs to your facility;
+the PDF is unattached and from your facility; diagnosis is valid ICD-10 <strong>and one of those accepted for the primary CPT</strong>; each code is valid CPT/HCPCS, known, and requires prior auth; <strong>no duplicate or overlapping case (section 3.6)</strong>; no duplicate codes;
+1 to 30 units each; at most 25 lines; note under 20,000 characters; date of service still in the allowed window.</p>
+<p>The Medicare part and both enrollments come from the step-1 check, so a Part B enrollment can never end up on a Part A case. <strong>Stored on success</strong> (one database transaction; all or nothing):</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>What is written</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cases</code></td>
+<td><code>id</code>, <code>case_number</code> (from a sequence), <code>case_name</code>, <code>status='ready_for_review'</code>, <code>utn=NULL</code></td>
+<td><code>PA-00000007</code>, <em>Whitaker, Alice | 64483 | DOS 2026-12-15</em></td>
+</tr>
+<tr>
+<td><code>case_metadata</code></td>
+<td><strong>The fact table</strong>: <code>facility_id</code>, <code>physician_id</code>, <code>facility_enrollment_id</code>, <code>physician_enrollment_id</code>, <code>member_id</code>, <code>requester_id</code>, <code>document_id</code>, <code>provider_check_id</code>, <code>member_check_id</code>, <code>diagnosis_code</code>, <code>date_of_service</code>, <code>place_of_service</code>, <strong><code>part_type</code></strong>, <code>submitted_by</code>, <code>clinical_note</code>. Assignment and decision columns are empty.</td>
+<td>one row, 1:1 with the case</td>
+</tr>
+<tr>
+<td><code>case_procedures</code></td>
+<td>One row per CPT/HCPCS: <code>line_number</code>, <code>is_primary</code>, <code>code</code>, <code>units</code>, decision empty</td>
+<td>line 1 <code>64483</code> primary ×1; line 2 <code>64484</code> ×1</td>
+</tr>
+<tr>
+<td><code>audit_events</code></td>
+<td><code>action='created'</code>, actor, role, time, <code>tracking_id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>submission_attempts</code></td>
+<td><code>outcome='accepted'</code>, <code>case_id</code>, payload <strong>without the clinical note</strong>, idempotency key</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>On failure only <code>submission_attempts</code> (<code>outcome='rejected'</code>, the exact errors) is written, so support can find it. The two eligibility checks stay unused and can be retried.</p>
+<p><strong>Check it:</strong></p>
+<pre><code class="language-bash">Q=&quot;docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -P pager=off -c&quot;
+$Q &quot;select case_number, case_name, status, utn from cases order by created_at desc limit 3&quot;
+$Q &quot;select cm.case_id, f.name facility, 'Dr. '||p.last_name physician, m.last_name member, r.name requester, cm.diagnosis_code, cm.date_of_service, cm.place_of_service from case_metadata cm join facilities f on f.id=cm.facility_id join physicians p on p.id=cm.physician_id join members m on m.id=cm.member_id join requesters r on r.id=cm.requester_id order by cm.created_at desc limit 3&quot;
+$Q &quot;select line_number, is_primary, code, units, decision from case_procedures where case_id=(select id from cases order by created_at desc limit 1) order by line_number&quot;
+$Q &quot;select action, actor_role, to_status, occurred_at from audit_events where case_id=(select id from cases order by created_at desc limit 1) order by id&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P3.1</td>
+<td>Alice (steps 1-2 as before), primary <code>64483</code>, diagnosis <code>M54.16</code>, <strong>+ Add additional CPT</strong> <code>64484</code>, requester, any PDF → <strong>Create case</strong></td>
+<td>Green banner <em>Case PA-… created. Status: Ready for review.</em> The case appears in the list below.</td>
+</tr>
+<tr>
+<td>P3.2</td>
+<td>Primary <code>64483</code> with <strong>31</strong> units</td>
+<td>Red box: <code>primary_procedure.units</code> <em>units is 31; it must be between 1 and 30.</em> with a fix. Back → fix → Create works (checks not used up).</td>
+</tr>
+<tr>
+<td>P3.3</td>
+<td>Add <code>99213</code> as an <strong>additional</strong> code</td>
+<td><em>99213 does not require prior authorization.</em> (As the <em>primary</em> code the wizard offers no diagnoses, so you cannot continue.)</td>
+</tr>
+<tr>
+<td>P3.4</td>
+<td>Add <code>12345</code> as an <strong>additional</strong> code</td>
+<td><em>12345 is not in the plan's procedure list.</em></td>
+</tr>
+<tr>
+<td>P3.5</td>
+<td>Primary <code>64483</code> and additional <code>64483</code></td>
+<td><em>64483 appears more than once (also at primary_procedure)</em> with the field path of the duplicate.</td>
+</tr>
+<tr>
+<td>P3.6</td>
+<td>In Swagger, send diagnosis <code>XYZ</code></td>
+<td><em>'XYZ' is not a valid ICD-10-CM code.</em> (The dropdown cannot produce this; the server still checks.)</td>
+</tr>
+<tr>
+<td>P3.7</td>
+<td>Several mistakes at once, e.g. 31 units + additional <code>99213</code> + additional <code>64483</code></td>
+<td><strong>All</strong> listed together, each with a fix, plus a <strong>Tracking id</strong>. Copy it for the admin support test (A8.1).</td>
+</tr>
+<tr>
+<td>P3.8</td>
+<td>Choose a text file renamed <code>.pdf</code></td>
+<td><em>The file is not a PDF.</em> (checked by content, not by name)</td>
+</tr>
+<tr>
+<td>P3.9</td>
+<td>Choose a PDF larger than 10 MB</td>
+<td><em>The file is larger than 10 MB.</em></td>
+</tr>
+<tr>
+<td>P3.10</td>
+<td>In Swagger (<code>/docs</code>), send <code>POST /v1/provider/cases</code> twice with the <strong>same</strong> two check ids (and two different uploaded document ids)</td>
+<td>The first returns 201. The second returns 422 <code>ELIGIBILITY_CHECK_INVALID</code>: <em>That eligibility check was already used to create a case.</em> Each case needs fresh checks (the UI always redoes steps 1 and 2 for a new case).</td>
+</tr>
+<tr>
+<td>P3.11</td>
+<td>After a success, look at the PDF on disk</td>
+<td><code>backend/storage/&lt;facility-id&gt;/&lt;doc-id&gt;.pdf</code> exists; <code>documents.sha256</code> is its hash.</td>
+</tr>
+<tr>
+<td>P3.12</td>
+<td>Type primary CPT <code>64483</code></td>
+<td>The diagnosis dropdown lists <strong>17</strong> codes, including <code>M54.16</code> and <code>G47.33</code>, and <strong>not</strong> <code>E11.621</code>.</td>
+</tr>
+<tr>
+<td>P3.13</td>
+<td>Change the CPT to <code>15271</code></td>
+<td>The list shrinks to exactly <strong>one</strong>: <code>E11.621</code>.</td>
+</tr>
+<tr>
+<td>P3.14</td>
+<td>Change the CPT to <code>64582</code> (or <code>C8007</code>)</td>
+<td>Exactly one: <code>G47.33</code>. <code>57288</code> gives two: <code>N39.3</code>, <code>N39.41</code>.</td>
+</tr>
+<tr>
+<td>P3.15</td>
+<td>Pick a diagnosis, then change the CPT to one that does not accept it</td>
+<td>The diagnosis is <strong>cleared</strong>, Next is disabled until you choose again.</td>
+</tr>
+<tr>
+<td>P3.16</td>
+<td>Type an unknown CPT (<code>99999</code>) or <code>99213</code></td>
+<td>The dropdown stays disabled: <em>No diagnoses on file for this CPT</em>.</td>
+</tr>
+<tr>
+<td>P3.17</td>
+<td>In Swagger, <code>POST /v1/provider/cases</code> with primary <code>64483</code> and diagnosis <code>E11.621</code> (a real ICD-10, but not paired)</td>
+<td>422 <code>DIAGNOSIS_NOT_VALID_FOR_PROCEDURE</code>: <em>E11.621 is not an accepted diagnosis for CPT 64483.</em> and the <code>fix</code> lists the accepted codes.</td>
+</tr>
+<tr>
+<td>P3.18</td>
+<td>Primary <code>64483</code> + <code>M54.16</code>, additional <code>15271</code></td>
+<td>Accepted: only the <strong>primary</strong> CPT decides which diagnoses are valid.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="extended-case-fields-priority-sla-resubmission-modifier-unit-limits">Extended case fields (priority, SLA, resubmission, modifier, unit limits)</h4>
+<p>These fields extend the case with the operational data a review team works from.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P3.19</td>
+<td>Create a case with <strong>Standard</strong> priority, then another with <strong>Expedited</strong></td>
+<td>The Cases list's <em>Priority / due</em> column shows <em>standard</em> due in 7 days and <em>expedited</em> due in 2 days. The details page has a <strong>Case</strong> card: <em>Prior authorization</em>, request type <em>Initial</em>, priority, review due, created via <em>portal</em>.</td>
+</tr>
+<tr>
+<td>P3.20</td>
+<td>Admin: have a reviewer decide a case as <strong>Dismissal</strong>; then, as the same facility, create a new case for the same physician, patient and CPT</td>
+<td>The new case is a <strong>Resubmission</strong>: its Case card says <em>resubmission of PA-…</em> (an affirmed or non-affirmed case never makes a resubmission; those block new cases instead, see 3.6).</td>
+</tr>
+<tr>
+<td>P3.21</td>
+<td>Enter service end date <strong>before</strong> the date of service (Swagger or the wizard)</td>
+<td>Refused: <em>The service end date … must be from the date of service … to 12 months after it.</em></td>
+</tr>
+<tr>
+<td>P3.22</td>
+<td>Step 3, CPT <strong>15271</strong>, units <strong>4</strong></td>
+<td>Refused: <em>units is 4; it must be between 1 and 3 (15271 allows at most 3 per case under its guideline).</em> Units 3 is accepted. Other codes still allow up to 30. (15271's limit and guideline <code>L36690</code> are example reference data.)</td>
+</tr>
+<tr>
+<td>P3.23</td>
+<td>In Swagger add <code>"modifier": "L4/L5"</code> to a procedure; then try <code>"L"</code></td>
+<td>The details page shows the modifier. <code>L</code> is refused with a message under <code>…modifier</code>. Modifiers cannot be changed after submission.</td>
+</tr>
+<tr>
+<td>P3.24</td>
+<td>In an admin or reviewer details page look at <strong>Case</strong>, <strong>Request</strong> and <strong>Procedures</strong></td>
+<td><em>Place of service code</em> (11 office, 22 hospital outpatient, 24 surgery center, 12 home), <em>In review since</em>, <em>Record version</em> (v1 on submission, +1 on assignment/claim and again on the decision), per-line <em>decision date</em>, and the patient's gender and address. The provider's page shows none of the internal review fields or the address.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="35-the-cases-tab-your-facilitys-cases-and-the-case-details-page">3.5 The Cases tab: your facility's cases and the case details page</h3>
+<p>The tab opens on a <strong>list</strong> (case, patient, <strong>physician</strong>, procedures, date of service, status, UTN) with a <strong>search box</strong> (case number, patient name or code) and an <strong>All physicians</strong> filter. Click any row: the list is replaced by a <strong>details page</strong> (back link <em>All cases</em>) with
+sections <strong>Request</strong> (facility and NPI, rendering physician and NPI, patient, <strong>created by</strong> and when, requester, <strong>date of service</strong>, <strong>place of service</strong>, Medicare part, diagnosis), <strong>Procedures</strong> (with each decision once the letters are sent), <strong>Review and decision</strong> (status, final decision and UTN,
+<strong>reviewed by</strong>, letters), <strong>Attached document</strong> (the PDF, <strong>Open PDF</strong>), <strong>Timeline</strong> (submitted → decision → letters sent) and the provider letter. Until an admin sends the letters the page shows <em>Ready for review</em> with no outcome, UTN, reviewer or decision step, and searching by a UTN finds nothing.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P4.9</td>
+<td><strong>Cases</strong> tab: <strong>All physicians</strong> → <em>Dr. Nadia Brennan</em></td>
+<td>Only PA-00000001. <em>Dr. Naomi Hartwell</em> shows PA-4 and PA-5. Clearing it shows all three. Typing <code>Okafor</code> in the search narrows to his cases.</td>
+</tr>
+<tr>
+<td>P4.10</td>
+<td>Click <strong>PA-00000004</strong></td>
+<td>A details page: Pine Tree Regional Medical Center (NPI), Dr. Naomi Hartwell (NPI), Robert Okafor (member number, date of birth), <em>Created by Pine Tree front desk</em>, place of service <em>physician office</em>, date of service, Part B, diagnosis; the procedure with <strong>Affirm</strong>; <em>Reviewed by Dr. Elena Rossi</em>; the PDF with <strong>Open PDF</strong>; a timeline ending in <em>Letters sent to provider and member</em>; the letter. <strong>All cases</strong> returns to the list.</td>
+</tr>
+<tr>
+<td>P4.11</td>
+<td>Open <strong>PA-00000005</strong> (letters held)</td>
+<td><em>Ready for review</em>; no UTN, no reviewer, no decision in the timeline (only <em>Case submitted</em>).</td>
+</tr>
+</tbody>
+</table>
+<p><strong>You see:</strong> table (<em>Case, Patient, Procedures, Service date, Status, UTN</em>). Click a row for the detail: case name, physician, requester, procedure table (code, description,
+units, decision, reason), <strong>Open PDF</strong>, and the <strong>Letter</strong> once released.</p>
+<p><strong>Backend:</strong> <code>GET /v1/provider/cases</code> and <code>/cases/{id}</code>, filtered by <em>your facility</em> (colleagues share a view). Letter download: <code>/cases/{id}/letter/download</code>.</p>
+<p><strong>Important rule: held decisions are invisible here.</strong> If a reviewer has decided a case but the admin has not sent the letters, the provider still sees
+<strong>Ready for review</strong>, no UTN, no per-procedure result, no reason and no letter.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P4.1</td>
+<td>Open PA-00000004 (affirmed and sent)</td>
+<td>Status <strong>Affirm</strong>, a UTN (<code>UT26…</code>), both procedure rows <strong>Affirm</strong>, a letter with tracking ID and a green <strong>Faxed to 207-555-0140</strong> badge, <strong>Download PDF</strong> button.</td>
+</tr>
+<tr>
+<td>P4.2</td>
+<td>Open PA-00000005 (decided but <strong>held</strong>)</td>
+<td>Status shows <strong>Ready for review</strong>, UTN <code>—</code>, no letter. After the admin sends the letters (A5.x), refresh: <strong>Non-affirm</strong>, UTN, per-line reasons, letter.</td>
+</tr>
+<tr>
+<td>P4.3</td>
+<td>Click <strong>Download PDF</strong> on a letter</td>
+<td>A file <code>letter-LTR-26….pdf</code> downloads; it contains the tracking ID and UTN.</td>
+</tr>
+<tr>
+<td>P4.4</td>
+<td>Sign in as <strong>Pine Tree billing</strong></td>
+<td>Same list as <em>Pine Tree front desk</em> (facility-level visibility).</td>
+</tr>
+<tr>
+<td>P4.5</td>
+<td>Sign in as <strong>Aloha front desk</strong></td>
+<td>Sees only Aloha's cases (PA-2 and PA-6); never Pine Tree's.</td>
+</tr>
+<tr>
+<td>P4.6</td>
+<td><strong>Open PDF</strong> on a case</td>
+<td>The uploaded PDF opens in a new tab.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="36-duplicate-and-overlapping-cases-same-facility-physician-member-and-cpt">3.6 Duplicate and overlapping cases (same facility, physician, member and CPT)</h3>
+<p>Two rules stop a provider from submitting the same service twice. Both look for earlier cases with the <strong>same facility, same physician, same member</strong>
+and <strong>at least one CPT/HCPCS code in common</strong> with the new case (so adding a second code to dodge the rule does not work).</p>
+<pre class="mermaid">flowchart TD
+  NEW[&quot;New case: facility + physician + member&lt;br/&gt;+ CPT codes + date of service&quot;] --&gt; FIND[&quot;Find earlier cases with the same facility,&lt;br/&gt;physician and member that share a CPT code&lt;br/&gt;(dismissals are ignored)&quot;]
+  FIND --&gt; R{&quot;Status of the earlier case&quot;}
+  R --&gt;|&quot;ready for review&quot;| B1[&quot;REFUSED: DUPLICATE_CASE_IN_REVIEW&lt;br/&gt;whatever the new date of service is&quot;]
+  R --&gt;|&quot;decided: affirm or non-affirm&quot;| W{&quot;New date of service is&lt;br/&gt;from TODAY through the&lt;br/&gt;earlier case's date of service?&quot;}
+  W --&gt;|&quot;yes&quot;| B2[&quot;REFUSED: DATE_COVERED_BY_EXISTING_CASE&lt;br/&gt;fix: choose a date after the earlier date&quot;]
+  W --&gt;|&quot;no, later than that&quot;| OK[&quot;allowed&quot;]
+  R --&gt;|&quot;no overlapping case&quot;| OK
+</pre>
+<p>Where it is enforced: the wizard warns at <strong>step 3</strong> (<code>POST /v1/provider/cases/precheck</code>, Next disabled); the server refuses again at <strong>create</strong> (the real guarantee), and a database lock per
+facility + physician + member means two simultaneous submissions cannot both slip through (proved by an automated test with real parallel requests).</p>
+<p><strong>Choices worth knowing</strong>
+* <em>Dismissed</em> cases never block: no clinical decision was made and the dismissal letter tells the provider to submit a new request.
+* A case that is decided but whose letters are <strong>still held</strong> blocks too, but the message calls it <em>ready for review</em> and never reveals the outcome before the admin sends the letters.
+* The window starts <strong>today</strong>, not when the earlier case was created, and ends on the earlier case's <strong>date of service, inclusive</strong>. A decided case whose date of service is already past blocks nothing.</p>
+<p><em>Sign in as <strong>Pine Tree front desk</strong> unless stated. Today = 2026-11-25. Use the demo cases in section 2.6.</em></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P5.1</td>
+<td>Create a case for <strong>Alice</strong>, Dr. Hartwell (<code>2000000010</code>), primary <code>64483</code> + <code>M54.16</code>, date 2026-12-20. Then start another wizard run for <strong>Alice</strong>, same physician, primary <code>64483</code>, date <strong>2027-02-10</strong></td>
+<td>At step 3 a red box: <em>Case PA-… for the same patient, physician and CPT 64483 is still ready for review (date of service 2026-12-20). A second case cannot be created until it is decided.</em> <strong>Next disabled.</strong> The date does not matter.</td>
+</tr>
+<tr>
+<td>P5.2</td>
+<td>In that second run change the primary CPT to <code>62323</code></td>
+<td>The warning disappears (no CPT in common).</td>
+</tr>
+<tr>
+<td>P5.3</td>
+<td>Same run: keep <code>62323</code> as primary but add <code>64483</code> as an <strong>additional</strong> code</td>
+<td>Warning again: any shared CPT counts.</td>
+</tr>
+<tr>
+<td>P5.4</td>
+<td><strong>Robert Okafor</strong> <code>2AB7CD9XY41</code> (1951-09-02), Dr. Hartwell, date <strong>2026-12-02</strong>, primary <code>64483</code></td>
+<td>Red box: <em>Case PA-00000004 (status affirm) already covers CPT 64483 for this patient and physician through 2026-12-05. A new case cannot have a date of service from today (2026-11-25) through 2026-12-05.</em> Fix: <em>Choose a date of service after 2026-12-05.</em> Next disabled.</td>
+</tr>
+<tr>
+<td>P5.5</td>
+<td>Same, date <strong>2026-11-25</strong> (today) and <strong>2026-12-05</strong> (the earlier date itself)</td>
+<td>Both blocked: the window is inclusive at both ends.</td>
+</tr>
+<tr>
+<td>P5.6</td>
+<td>Same, date <strong>2026-12-06</strong></td>
+<td><strong>Not blocked</strong> (the day after the covered period).</td>
+</tr>
+<tr>
+<td>P5.7</td>
+<td>Robert, Dr. Hartwell, primary <code>62323</code>, date <strong>2026-12-06</strong></td>
+<td>Blocked by <strong>PA-00000005</strong> (non-affirmed but letters still held): the message says <em>status ready for review</em>, <strong>not</strong> non-affirm. Date 2026-12-08 is allowed.</td>
+</tr>
+<tr>
+<td>P5.8</td>
+<td><strong>Alice</strong>, Dr. Hartwell, primary <code>64483</code></td>
+<td>Not blocked by Bob's cases: a different member.</td>
+</tr>
+<tr>
+<td>P5.9</td>
+<td>Sign in as <strong>Desert Sun front desk</strong>, Robert, Dr. Ortiz (<code>2000000044</code>), primary <code>64479</code>, any date</td>
+<td>Blocked by <strong>PA-00000003</strong> (ready for review). With primary <code>62323</code> it is allowed.</td>
+</tr>
+<tr>
+<td>P5.10</td>
+<td>Robert at <strong>Pine Tree</strong> with primary <code>64479</code></td>
+<td>Not blocked: PA-00000003 belongs to another facility and physician.</td>
+</tr>
+<tr>
+<td>P5.11</td>
+<td>Sign in as <strong>Aloha front desk</strong>, <strong>Franklin Brooks</strong> <code>6JK5MN2PQ07</code> (1953-04-17), Dr. Akana (<code>2000000036</code>), primary <code>64493</code>, any date</td>
+<td><strong>Not blocked</strong>: PA-00000006 for the same patient, physician and CPT was <strong>dismissed</strong>.</td>
+</tr>
+<tr>
+<td>P5.12</td>
+<td>In Swagger call <code>POST /v1/provider/cases/precheck</code> with the two check ids and <code>procedure_codes</code></td>
+<td><code>{"ok": false, "problems": [...]}</code> listing the same conflicts; nothing is created or used up.</td>
+</tr>
+<tr>
+<td>P5.13</td>
+<td>In Swagger, try to create the duplicate anyway (skip the UI)</td>
+<td>422 with the same <code>DUPLICATE_CASE_IN_REVIEW</code> / <code>DATE_COVERED_BY_EXISTING_CASE</code> error: the rule is enforced by the server, not just the UI.</td>
+</tr>
+<tr>
+<td>P5.14</td>
+<td>After the admin and reviewer decide your new case as affirm</td>
+<td>The window rule now applies instead: no new case for those CPTs from today through that case's date of service.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="37-the-physicians-and-members-tabs-adding-people-to-your-facility">3.7 The Physicians and Members tabs: adding people to your facility</h3>
+<p>Everything on these tabs belongs to <strong>your facility only</strong>. The two kinds of person follow different approval rules:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Who approves</th>
+<th>Admin involved?</th>
+<th>Usable in a new request when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Physician</strong></td>
+<td>1) your facility, then 2) the plan's operations team (admin)</td>
+<td><strong>Yes</strong></td>
+<td>both approvals are done (the admin approval also verifies the Medicare Part A / B details you submitted)</td>
+</tr>
+<tr>
+<td><strong>Member</strong></td>
+<td>your facility <strong>or any one of its approved physicians</strong></td>
+<td><strong>No</strong></td>
+<td>immediately</td>
+</tr>
+</tbody>
+</table>
+<pre class="mermaid">flowchart TD
+  A[&quot;Staff: Physicians tab, Add a physician&lt;br/&gt;name, NPI, Part A and/or B details (Medicare ID, MAC, start date)&quot;] --&gt; V{&quot;Valid? NPI check digit,&lt;br/&gt;NPI not already registered&quot;}
+  V --&gt;|&quot;no&quot;| E[&quot;field-level messages under each input&quot;]
+  V --&gt;|&quot;yes&quot;| R1[&quot;Request created: 'Needs your approval'&lt;br/&gt;enrollment details stored as PENDING&quot;]
+  R1 --&gt; FA[&quot;Staff clicks Approve&lt;br/&gt;(facility approval)&quot;]
+  FA --&gt; R2[&quot;'Awaiting operations approval'&lt;br/&gt;appears in the admin Physician approvals tab&quot;]
+  R2 --&gt; AD{&quot;Admin decides&quot;}
+  AD --&gt;|&quot;approve&quot;| OK[&quot;Physician APPROVED, enrollments APPROVED&lt;br/&gt;now listed in the wizard and usable on cases&quot;]
+  AD --&gt;|&quot;reject + reason&quot;| NO[&quot;'Rejected' + reason shown to the facility&lt;br/&gt;enrollments revoked&quot;]
+  R1 -.-&gt;|&quot;until then&quot;| W[&quot;wizard step 1 says:&lt;br/&gt;waiting for your facility / operations to approve&quot;]
+  R2 -.-&gt; W
+</pre>
+<pre class="mermaid">flowchart TD
+  M[&quot;Staff: Members tab, Add a member&lt;br/&gt;number, name, date of birth, coverage (plan, dates)&quot;] --&gt; AB[&quot;Choose 'Approved by':&lt;br/&gt;the facility, or one of its approved physicians&quot;]
+  AB --&gt; V{&quot;Valid? number not already registered,&lt;br/&gt;approving physician is approved at THIS facility&quot;}
+  V --&gt;|&quot;no&quot;| E[&quot;field-level message&quot;]
+  V --&gt;|&quot;yes&quot;| OK[&quot;Member created, linked to your facility,&lt;br/&gt;coverage recorded, who approved + when stored&lt;br/&gt;Usable in a new request at once (no admin)&quot;]
+</pre>
+<p><strong>Backend:</strong> <code>GET/POST /v1/provider/physicians</code>, <code>POST /v1/provider/physicians/{id}/approve</code>, <code>GET/POST /v1/provider/members</code>. <strong>Stored:</strong> <code>facility_physicians.approval_status</code> (<code>awaiting_facility → awaiting_admin → approved | rejected</code>, plus who requested, who approved
+at the facility, who decided and when, and a rejection reason) with the Medicare details in <code>provider_enrollments</code> (<code>pending</code> until admin approves). For members: <code>members</code>, <code>coverages</code> and <code>facility_patients</code> (<code>approved_by_kind</code> facility or physician,
+<code>approved_by_physician_id</code>, who/when). The database checks that the approving physician belongs to the same facility and that a case can only be inserted for an <em>approved</em> physician. Every step writes a <code>registry_events</code> row (no patient names).</p>
+<p><em>Sign in as <strong>Pine Tree front desk</strong>. <strong>Test NPI</strong> / <strong>Test ID</strong> fill in valid-looking identifiers.</em></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P6.1</td>
+<td><strong>Physicians</strong> tab → <strong>Test NPI</strong>, first name <code>Ana</code>, last name <code>Delgado</code>, fax <code>2075550199</code>; tick <strong>Part A</strong> and <strong>Part B</strong>, enter Medicare IDs <code>PA900001</code> and <code>PB900001</code> → <strong>Request physician</strong></td>
+<td>A toast. The row shows a yellow <strong>Needs your approval</strong> badge and <em>Requested: Part A + Part B</em>, with an <strong>Approve</strong> button. Fax is normalised to <code>207-555-0199</code>.</td>
+</tr>
+<tr>
+<td>P6.2</td>
+<td><strong>New request</strong> tab → type her NPI → <strong>Check eligibility</strong></td>
+<td>Physician red: <em>Dr. Ana Delgado … is waiting for your facility to approve them, so cannot be the rendering physician yet.</em> She is also not among the physician chips.</td>
+</tr>
+<tr>
+<td>P6.3</td>
+<td><strong>Physicians</strong> tab → <strong>Approve</strong> on her row</td>
+<td>Toast; the badge becomes <strong>Awaiting operations approval</strong>. The Approve button is gone. Step 1 now says <em>waiting for approval by the plan's operations team</em>.</td>
+</tr>
+<tr>
+<td>P6.4</td>
+<td>Sign in as <strong>Ops Admin</strong> → Registry → <strong>Physician approvals</strong> (section 5.8, A9.1-A9.2) → <strong>Approve physician</strong></td>
+<td>Toast <em>…Their Medicare enrollment is now verified</em>.</td>
+</tr>
+<tr>
+<td>P6.5</td>
+<td>Back as <strong>Pine Tree front desk</strong> → New request → her NPI → <strong>Check eligibility</strong></td>
+<td>Physician <strong>Eligible</strong> (Part A and B). She is now in the chips and the dropdown.</td>
+</tr>
+<tr>
+<td>P6.6</td>
+<td><strong>Members</strong> tab → <strong>Test ID</strong>, first name <code>Ingrid</code>, last name <code>Solberg</code>, date of birth <code>1955-02-11</code>. Plan and start date are pre-filled. <strong>Approved by</strong>: leave <em>The facility (me)</em>, or pick a physician. → <strong>Add and approve member</strong></td>
+<td>Toast <em>…approved by …</em>. The row shows <strong>Coverage verified</strong> and the <strong>Approved by</strong> name. No admin step. In New request step 2 she is <strong>Eligible</strong> straight away (use her number, name and date of birth).</td>
+</tr>
+<tr>
+<td>P6.7</td>
+<td>In <strong>Approved by</strong> open the list</td>
+<td><em>The facility (me)</em> plus your facility's <strong>approved</strong> physicians only. A physician who is still waiting for approval, or a physician of another facility, is not offered (and the server refuses them too, with a message under the field).</td>
+</tr>
+<tr>
+<td>P6.8</td>
+<td>Add another member with the <strong>same member number</strong></td>
+<td>Red message <em>That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.</em> Nothing about the other member is shown. Try <code>1EG4TE5MK73</code> (another facility's patient) for the same message.</td>
+</tr>
+<tr>
+<td>P6.9</td>
+<td>Member number <code>ab</code>; first name <code>R2D2</code>; date of birth in the future; an end date before the start date</td>
+<td>A red message <strong>under the field</strong> each time.</td>
+</tr>
+<tr>
+<td>P6.10</td>
+<td>Physician NPI <code>1234567890</code>, or an existing one such as <code>2000000036</code> (Dr. Akana, Aloha's); or no Part ticked / no Medicare ID</td>
+<td><code>1234567890</code>: <em>not a valid NPI…</em>; <code>2000000036</code>: <em>A physician with this NPI is already registered. Ask the plan's operations team to add them to your facility.</em> (no name leaked); the button stays disabled until a Medicare ID is given for each ticked part.</td>
+</tr>
+<tr>
+<td>P6.11</td>
+<td>Sign in as <strong>Aloha front desk</strong> → Physicians / Members</td>
+<td>Aloha never sees Pine Tree's people or requests (own facility only). <strong>Pine Tree billing</strong> (same facility) does see them and may approve a request.</td>
+</tr>
+<tr>
+<td>P6.12</td>
+<td>Use a reviewer or member token (<code>backend/scripts/mint_token</code>) in Swagger on <code>POST /v1/provider/members</code> or <code>.../physicians/{id}/approve</code></td>
+<td><strong>403</strong>. Reviewers and members cannot add or approve anyone.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="4-reviewer-portal">4. Reviewer portal</h2>
+<p>Sign in as <strong>Marcus Lee, RN</strong>. Header shows <em>Reviewer portal</em>. Two tabs: <strong>My cases (n)</strong> and <strong>Queue (n)</strong>, a table, and a detail card when you click a row.</p>
+<pre class="mermaid">flowchart TD
+  S[&quot;Sign in as reviewer&quot;] --&gt; TABS{&quot;Tab&quot;}
+  TABS --&gt; Q[&quot;Queue: unassigned cases you may take&lt;br/&gt;(oldest first, never patients you treat)&quot;]
+  TABS --&gt; MY[&quot;My cases: assigned to you&lt;br/&gt;(by you or by an admin)&quot;]
+  Q --&gt;|&quot;click row&quot;| D1[&quot;Detail: patient, physician, PDF,&lt;br/&gt;clinical note, procedures&quot;]
+  MY --&gt;|&quot;click row&quot;| D2[&quot;Detail (same)&quot;]
+  D1 --&gt;|&quot;Claim this case&quot;| CL{&quot;Atomic claim&quot;}
+  CL --&gt;|&quot;won&quot;| D2
+  CL --&gt;|&quot;someone was faster&quot;| LOST[&quot;This case is no longer in the queue&quot;]
+  D2 --&gt;|&quot;undecided + yours&quot;| DEC[&quot;Decision panel:&lt;br/&gt;Affirm | Non-affirm | Dismiss&quot;]
+  DEC --&gt; V{&quot;Server validates&quot;}
+  V --&gt;|&quot;problems&quot;| E[&quot;Red box: every problem + fix&quot;]
+  V --&gt;|&quot;ok&quot;| DONE[&quot;Case decided (final)&lt;br/&gt;UTN (affirm / non-affirm)&lt;br/&gt;2 letters generated, HELD&quot;]
+  DONE --&gt; HOLD[&quot;Detail shows: Letters are on hold until an admin approves sending them&quot;]
+</pre>
+<h3 id="40-filters-and-the-case-details-page">4.0 Filters and the case details page</h3>
+<p>Both lists (<strong>My cases</strong>, <strong>Queue</strong>) have a search box and <strong>All physicians / All facilities</strong> filters (<strong>My cases</strong> also has a status filter). The filter choices only list physicians and facilities that appear on cases <em>you may see</em>: patients you treat never contribute.
+Clicking a case opens the same <strong>details page</strong> as the provider portal plus the clinical note, assignment (who assigned it and when), the decision panel for the reviewer who owns it, and both letters.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R0.1</td>
+<td><strong>Queue</strong> → <strong>All physicians</strong> → <em>Dr. Naomi Hartwell</em></td>
+<td>Only her unassigned cases. Dr. Nair's queue never offers Alice's physician options (she treats Alice).</td>
+</tr>
+<tr>
+<td>R0.2</td>
+<td><strong>My cases</strong> → click a case</td>
+<td><em>Back to the list</em>, Request / Procedures / Review and decision / Attached document / Timeline, then the decision panel (if it is yours and undecided).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="41-lists-and-detail">4.1 Lists and detail</h3>
+<p><strong>Queue</strong> = cases with no reviewer, undecided, whose patient you do not treat. <strong>My cases</strong> = cases assigned to you (including ones you already decided).
+Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code>, <code>GET /v1/reviewer/cases/{id}</code>.</p>
+<p><strong>Detail card shows:</strong> patient (name, member number, DOB), facility, physician, requester, diagnosis with description, date, <strong>Medicare part</strong> and place of service, <strong>clinical note</strong>,
+<strong>Open PDF</strong>, procedure table. For decided cases also the decision, any reasons, the letters and whether the admin has sent them.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this (sign in as…)</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1.1</td>
+<td><strong>Marcus Lee</strong></td>
+<td><strong>Queue (2)</strong>: PA-00000001, PA-00000002. <strong>My cases (3)</strong>: PA-00000003 (assigned), PA-00000005, PA-00000006 (decided).</td>
+</tr>
+<tr>
+<td>R1.2</td>
+<td><strong>Dr. Priya Nair</strong></td>
+<td><strong>Queue (1)</strong>: only PA-00000002. <strong>PA-00000001 (Alice) is not there</strong> because Dr. Nair treats Alice.</td>
+</tr>
+<tr>
+<td>R1.3</td>
+<td>In Swagger (<code>/docs</code>, Authorize with Nair's token from <code>cd backend &amp;&amp; .venv/bin/python -m scripts.mint_token reviewer_nair</code>) call <code>GET /v1/reviewer/cases/{PA-1 id}</code> and <code>POST …/claim</code></td>
+<td>Both <strong>404</strong> (she is never told the case exists).</td>
+</tr>
+<tr>
+<td>R1.4</td>
+<td><strong>Dr. Elena Rossi</strong></td>
+<td>Queue (2): PA-1, PA-2. My cases (1): PA-00000004 (already affirmed).</td>
+</tr>
+<tr>
+<td>R1.5</td>
+<td>Marcus Lee → open PA-00000001 → <strong>Open PDF</strong></td>
+<td>The PDF opens (reviewers may read the PDF of cases they can take).</td>
+</tr>
+<tr>
+<td>R1.6</td>
+<td>Rossi tries to open a case Lee has claimed (via API)</td>
+<td>404. Assigned work is private to its reviewer (admins excepted).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-claim">4.2 Claim</h3>
+<p><strong>Click:</strong> <em>Claim this case</em> on an unassigned case. <strong>Backend:</strong> <code>POST /v1/reviewer/cases/{id}/claim</code> runs <strong>one conditional UPDATE</strong>:
+<code>… WHERE assigned_reviewer_id IS NULL AND decision IS NULL AND NOT (reviewer treats this patient)</code>. If two reviewers click at the same instant, the database lets exactly one
+row change, so only one wins.</p>
+<p><strong>Stored:</strong> <code>case_metadata.assigned_reviewer_id = you</code>, <code>assigned_by = you</code>, <code>assigned_at = now</code>; <code>audit_events</code> row <code>claimed</code>. Status stays <code>ready_for_review</code>.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R2.1</td>
+<td>Lee claims PA-00000001</td>
+<td>Case moves from Queue to <strong>My cases</strong>; the Decision panel appears. Admin portal now shows Lee as its reviewer.</td>
+</tr>
+<tr>
+<td>R2.2</td>
+<td>Open two browser windows (normal + private), Lee in one and Rossi in the other, both open PA-00000002, click <strong>Claim</strong> one after the other</td>
+<td>The first succeeds. The second shows <strong>This case is no longer in the queue.</strong> (automated test <code>test_two_reviewers_racing…</code> proves it with real simultaneous requests)</td>
+</tr>
+<tr>
+<td>R2.3</td>
+<td>Lee clicks <em>Claim</em> again on his own case via API</td>
+<td>Succeeds, no change, no second audit row (idempotent).</td>
+</tr>
+<tr>
+<td>R2.4</td>
+<td>In the DB: <code>select action, actor_role from audit_events order by id desc limit 3</code></td>
+<td>A <code>claimed</code> row for Lee.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="43-the-decision-panel">4.3 The decision panel</h3>
+<p>Three buttons: <strong>Affirm</strong>, <strong>Non-affirm</strong>, <strong>Dismiss</strong>. Whatever you choose is <strong>final</strong> and generates both letters, which are <strong>held</strong> until an admin sends them.</p>
+<pre class="mermaid">flowchart TD
+  C{&quot;Choose&quot;} --&gt;|&quot;Affirm&quot;| A[&quot;No more input.&lt;br/&gt;ALL procedures affirmed&quot;]
+  C --&gt;|&quot;Non-affirm&quot;| N[&quot;For EACH procedure: Affirm or Non-affirm.&lt;br/&gt;At least one must be Non-affirm.&lt;br/&gt;Every Non-affirm needs a reason&quot;]
+  C --&gt;|&quot;Dismiss&quot;| X[&quot;Pick a reason (dropdown) AND write details.&lt;br/&gt;No procedure decisions&quot;]
+  A --&gt; OUT1[&quot;status = affirm, UTN issued&quot;]
+  N --&gt; OUT2[&quot;status = non_affirm, UTN issued&quot;]
+  X --&gt; OUT3[&quot;status = dismissal, NO UTN&quot;]
+  OUT1 --&gt; L[&quot;2 letters created with tracking IDs (held)&quot;]
+  OUT2 --&gt; L
+  OUT3 --&gt; L
+</pre>
+<p><strong>Backend</strong> (<code>POST /v1/reviewer/cases/{id}/decision</code>), in one transaction:</p>
+<ol>
+<li>Lock the case row. Must be assigned to you; if not assigned at all → <em>Claim this case from the queue (or get it assigned) before deciding it.</em>; if someone else's → 404.</li>
+<li>Must be undecided; otherwise → <em>This case has already been decided; decisions are final.</em></li>
+<li><strong>Re-check conflict of interest now</strong> (a treating relationship may have been recorded after you claimed): if you treat the patient → 403 <em>You treat this patient…</em></li>
+<li>Validate the decision shape (below). Any problem → 422 listing <strong>all</strong> of them; nothing is changed.</li>
+<li>Write the line decisions, then <code>case_metadata</code> (decision, reason, decider, time, UTN), then <code>cases.status</code> and <code>cases.utn</code>. A database trigger refuses the <code>cases</code> change unless
+   <code>case_metadata</code> already records the same decision and a decider.</li>
+<li>Allocate the <strong>UTN</strong> (<code>UT</code> + 2-digit year + 10-digit sequence = 14 characters) for affirm / non-affirm only.</li>
+<li>Build and store the <strong>two letters</strong> (provider, member), each with its own tracking ID (<code>LTR-</code> + year + 8 digits).</li>
+<li>Add the <code>decided</code> audit row (decision, UTN, per-line results, both letter tracking IDs).</li>
+</ol>
+<p><strong>Stored after a decision:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Columns changed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>case_procedures</code></td>
+<td><code>decision</code> (<code>affirm</code> / <code>non_affirm</code>) and <code>decision_reason</code> per line (none for a dismissal)</td>
+</tr>
+<tr>
+<td><code>case_metadata</code></td>
+<td><code>decision</code>, <code>decision_reason</code> (dismissal text), <code>dismissal_reason_code</code>, <code>utn</code>, <code>decided_by</code>, <code>decided_at</code></td>
+</tr>
+<tr>
+<td><code>cases</code></td>
+<td><code>status</code> (<code>affirm</code> / <code>non_affirm</code> / <code>dismissal</code>), <code>utn</code></td>
+</tr>
+<tr>
+<td><code>letters</code></td>
+<td>two new rows (<code>recipient</code> = provider / member, <code>tracking_id</code>, <code>subject</code>, <code>body</code>)</td>
+</tr>
+<tr>
+<td><code>audit_events</code></td>
+<td>one <code>decided</code> row</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Rules the database enforces on its own</strong> (they hold even if someone bypasses the app): affirm / non-affirm <strong>must</strong> carry a UTN, a dismissal <strong>never</strong> does and must have a
+reason code and text; <code>decided_by</code> must be the assigned reviewer; a decided case, its lines, its letters and its audit rows can never be changed or deleted.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R3.1</td>
+<td>Lee: PA-00000003 → <strong>Affirm</strong> → <em>Submit final decision</em></td>
+<td>Status <strong>Affirm</strong>, UTN shown (<code>UT26…</code>), both lines <strong>Affirm</strong>. Decision panel disappears. Line: <em>Letters are on hold until an admin approves sending them.</em> Both letters shown below, each with a tracking ID (<code>LTR-26…</code>).</td>
+</tr>
+<tr>
+<td>R3.2</td>
+<td>Lee: PA-00000001 (claim first) → <strong>Non-affirm</strong>: leave both lines Affirm → submit</td>
+<td>Red: <em>decision=non_affirm but every procedure is affirmed. Use decision=affirm, or non-affirm at least one procedure.</em></td>
+</tr>
+<tr>
+<td>R3.3</td>
+<td>Same, set one line to <strong>Non-affirm</strong> and leave its reason empty</td>
+<td>Red: <em>A non-affirmed procedure needs a reason.</em> (names the line)</td>
+</tr>
+<tr>
+<td>R3.4</td>
+<td>Same with a reason</td>
+<td>Status <strong>Non-affirm</strong>, UTN issued, one line Affirm, one Non-affirm with its reason. <strong>Provider letter shows the reason; member letter does not.</strong></td>
+</tr>
+<tr>
+<td>R3.5</td>
+<td><strong>Dismiss</strong>: pick <em>Insufficient documentation</em>, leave details empty</td>
+<td>Red: <em>A dismissal needs a written reason; it is printed in the letters.</em></td>
+</tr>
+<tr>
+<td>R3.6</td>
+<td>Dismiss with details</td>
+<td>Status <strong>Dismissal</strong>, <strong>UTN —</strong> (none), both letters contain the reason; no per-line decisions.</td>
+</tr>
+<tr>
+<td>R3.7</td>
+<td>Try to decide an already-decided case (via Swagger)</td>
+<td>409 <em>This case has already been decided; decisions are final.</em></td>
+</tr>
+<tr>
+<td>R3.8</td>
+<td>Try to decide an unclaimed case (via Swagger as Lee)</td>
+<td>409 <em>Claim this case…</em></td>
+</tr>
+<tr>
+<td>R3.9</td>
+<td>Look at the audit trail in the DB: <code>select action, details from audit_events order by id desc limit 1</code></td>
+<td><code>decided</code> with decision, UTN, per-line results, and both <code>letters</code> tracking IDs.</td>
+</tr>
+<tr>
+<td>R3.10</td>
+<td>Conflict of interest at decision time (automated test <code>test_conflict_is_rechecked_at_decision_time</code>)</td>
+<td>Insert a <code>reviewer_patient_relationships</code> row for the assigned reviewer, then decide: <strong>403 CONFLICT_OF_INTEREST</strong>.</td>
+</tr>
+<tr>
+<td>R3.11</td>
+<td>Try in SQL: <code>update cases set status='affirm' where status='ready_for_review'</code></td>
+<td>Rejected by the database: <em>case status must match the decision recorded in case_metadata</em>.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="5-admin-portal">5. Admin portal</h2>
+<p>Sign in as <strong>Ops Admin</strong>. The page header says <em>Operations</em>. Six tabs:</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>What is in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Overview</strong></td>
+<td>Four counters (waiting for assignment, letters awaiting approval, registry items to verify, total cases), reviewer workload, and a "Needs your attention" list whose rows jump to the right place</td>
+</tr>
+<tr>
+<td><strong>Cases</strong></td>
+<td>Folders (Unassigned · Open · Affirmed · Non-affirmed · Dismissed · All cases) with search by case ID, CPT code, physician and facility; click a row for the case detail (assign, send letters, audit trail)</td>
+</tr>
+<tr>
+<td><strong>Letters &amp; faxes</strong></td>
+<td>Cases whose letters await your approval, plus the fax delivery table</td>
+</tr>
+<tr>
+<td><strong>Registry</strong></td>
+<td>Sub-tabs: Facility requests · Physician approvals · Facilities · Physicians · Needs verification · Activity (section 5.8)</td>
+</tr>
+<tr>
+<td><strong>Members</strong></td>
+<td>Every member across every facility, with coverage, who approved them and their cases (section 6)</td>
+</tr>
+<tr>
+<td><strong>Support</strong></td>
+<td>Find a submission by tracking id; recent rejections; failed eligibility checks</td>
+</tr>
+</tbody>
+</table>
+<pre class="mermaid">flowchart TD
+  S[&quot;Sign in as Ops Admin&quot;] --&gt; OV[&quot;Overview: counters, workload, attention list&quot;]
+  OV --&gt; CA[&quot;Cases tab: table + search + filters&quot;]
+  CA --&gt;|&quot;click a row&quot;| DET[&quot;Case detail&quot;]
+  DET --&gt; ASG{&quot;Not decided?&quot;}
+  ASG --&gt;|&quot;yes&quot;| ASSIGN[&quot;Assign / Reassign to a reviewer&lt;br/&gt;(reason required, audited)&quot;]
+  DET --&gt; DECD{&quot;Decided?&quot;}
+  DECD --&gt;|&quot;yes, letters held&quot;| HOLD[&quot;Yellow panel: Letters are ready and on hold&lt;br/&gt;read both letters, optional note, Send letters&quot;]
+  DECD --&gt;|&quot;yes, letters sent&quot;| SENT[&quot;Green panel: sent by whom, when&quot;]
+  DET --&gt; AUD[&quot;Audit trail: when, who, what, details&quot;]
+  S --&gt; LF[&quot;Letters &amp; faxes tab:&lt;br/&gt;awaiting approval list + fax deliveries&quot;]
+  S --&gt; RG[&quot;Registry tab: facility requests, physician approvals,&lt;br/&gt;facilities, physicians, needs verification, activity&quot;]
+  S --&gt; MB[&quot;Members tab: all members, coverage, cases&quot;]
+  S --&gt; SUP[&quot;Support tab: find by tracking id, rejections,&lt;br/&gt;failed eligibility checks&quot;]
+</pre>
+<h3 id="51-overview-counters-and-reviewer-workload">5.1 Overview: counters and reviewer workload</h3>
+<p><strong>Shows (Overview tab):</strong> four counters, then each reviewer with their number of <strong>open cases</strong> (assigned, undecided), how many cases are <strong>waiting for assignment</strong>, and how many
+<strong>decision letters are awaiting your approval</strong>. Backend: <code>GET /v1/admin/reviewers/workload</code> (counts from <code>case_metadata</code> and <code>letter_releases</code>).</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Expected after <code>make seed-showcase</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1.1</td>
+<td>Counters: <strong>2</strong> waiting for assignment (PA-1, PA-2), <strong>1</strong> letter awaiting approval (PA-5), <strong>6</strong> registry items to verify, <strong>6</strong> cases. Workload: Marcus Lee <strong>1 open</strong> (PA-3); Rossi 0; Nair 0. Clicking a row in <em>Needs your attention</em> jumps to the filtered Cases tab or the Registry.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-cases-folders-search-cpt-filter-and-the-details-page">5.2 Cases: folders, search, CPT filter and the details page</h3>
+<p>The <strong>Cases</strong> tab is organised into <strong>folders</strong> (sub-tabs, each with a live count):</p>
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th>What is in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Unassigned</strong></td>
+<td><em>Ready for review</em> and no reviewer yet. This is where every new case starts.</td>
+</tr>
+<tr>
+<td><strong>Open</strong></td>
+<td>Still <em>ready for review</em>, but a reviewer has it (assigned by you, or claimed from the queue).</td>
+</tr>
+<tr>
+<td><strong>Affirmed</strong> · <strong>Non-affirmed</strong> · <strong>Dismissed</strong></td>
+<td>The closed cases, one folder per final decision.</td>
+</tr>
+<tr>
+<td><strong>All cases</strong></td>
+<td>The superset of the five folders above.</td>
+</tr>
+</tbody>
+</table>
+<p>A case moves <strong>Unassigned → Open → (Affirmed | Non-affirmed | Dismissed)</strong> by itself as it is assigned and decided. Above the table: <strong>search by case ID</strong> (<code>PA-00000004</code>, <code>pa-4</code> or just <code>4</code>), a <strong>CPT code</strong> dropdown (every code on any case, with how many cases use it; a case matches if <em>any</em> of its lines has the code), <strong>physician</strong>, <strong>facility</strong>, and (on closed folders) <em>Letters awaiting approval</em>.
+The tab counts follow the filters, so they always match the list.
+Clicking a case replaces the list with the <strong>details page</strong>: everything in the provider view plus <em>assigned by</em>, the assign / reassign card, the letters panel, both letters, the <strong>audit trail</strong> and the <strong>eligibility evidence</strong> from the wizard.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A2.1</td>
+<td><strong>Cases</strong></td>
+<td>Opens on <strong>Unassigned (2)</strong>: PA-00000001 and PA-00000002. Open shows <strong>1</strong> (PA-00000003), Affirmed <strong>1</strong> (PA-4), Non-affirmed <strong>1</strong> (PA-5), Dismissed <strong>1</strong> (PA-6), All cases <strong>6</strong>.</td>
+</tr>
+<tr>
+<td>A2.2</td>
+<td>Open each folder</td>
+<td>Each lists exactly its cases. <em>All cases</em> shows all six.</td>
+</tr>
+<tr>
+<td>A2.3</td>
+<td>Search <code>pa-4</code>, then <code>00000002</code>, then <code>4</code></td>
+<td>Exactly PA-00000004, then PA-00000002, then PA-00000004 (a case ID is matched exactly, not "contains"). Clear the box to return.</td>
+</tr>
+<tr>
+<td>A2.4</td>
+<td><strong>CPT code</strong> → <code>64483</code> (in <em>All cases</em>)</td>
+<td>Only the cases with a 64483 line (PA-2 and PA-4). The tab counts change to match. Switch to <strong>Affirmed</strong>: only PA-4. Clear the filter.</td>
+</tr>
+<tr>
+<td>A2.5</td>
+<td><strong>Unassigned</strong> → click PA-00000001 → assign to <em>Marcus Lee</em> with a reason → <strong>All cases</strong> (back link)</td>
+<td>PA-00000001 is no longer in <strong>Unassigned</strong> (now 1) and is in <strong>Open</strong> (2) with Marcus as reviewer.</td>
+</tr>
+<tr>
+<td>A2.6</td>
+<td>Have a reviewer decide an open case (R3.x), then look at the folders</td>
+<td>It leaves <strong>Open</strong> and appears in Affirmed / Non-affirmed / Dismissed according to the decision.</td>
+</tr>
+<tr>
+<td>A2.7</td>
+<td><strong>Letters awaiting approval</strong> (in a closed folder)</td>
+<td>Only decided cases whose letters have not been sent yet (PA-00000005 in <em>Non-affirmed</em>).</td>
+</tr>
+<tr>
+<td>A2.8</td>
+<td><strong>All facilities</strong> → <em>Desert Sun</em>; then <strong>All physicians</strong> → <em>Dr. Naomi Hartwell</em></td>
+<td>The list narrows each time; the folder counts narrow with it.</td>
+</tr>
+<tr>
+<td>A2.9</td>
+<td>Click <strong>PA-00000004</strong></td>
+<td>The details page with <strong>Created by</strong>, <strong>Reviewed by</strong>, <strong>Final decision</strong>, UTN, the PDF, the timeline, the letters sent, <strong>Audit trail</strong> and <strong>Eligibility evidence</strong>. <strong>All cases</strong> goes back.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>List columns:</strong> Case, Patient, Physician, Procedures, Service date, Status, UTN, <strong>Submitted by</strong> (provider user + facility), <strong>Reviewer</strong>, <strong>Letters</strong> (— / Awaiting approval / Sent).</p>
+<p>More list checks (any folder, any filters):</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A2.10</td>
+<td><strong>All cases</strong>: look at the UTN column</td>
+<td>Filled for PA-4 and PA-5 only; PA-6 (dismissal) shows <code>—</code>.</td>
+</tr>
+<tr>
+<td>A2.11</td>
+<td><strong>All cases</strong>, search <code>Okafor</code></td>
+<td>The three Robert Okafor cases (PA-3, PA-4, PA-5): patient names are matched too, not only case IDs.</td>
+</tr>
+<tr>
+<td>A2.12</td>
+<td>Copy PA-4's UTN into the search box</td>
+<td>Exactly that case (admins may search by UTN).</td>
+</tr>
+<tr>
+<td>A2.13</td>
+<td><strong>Submitted by</strong> column</td>
+<td>e.g. <em>Pine Tree front desk · Pine Tree Regional Medical Center</em>: the provider who created each case.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="53-case-detail-and-assignment">5.3 Case detail and assignment</h3>
+<p><strong>Detail shows:</strong> submitted by, physician, requester, patient, diagnosis, service date, assigned reviewer, <strong>Open PDF</strong>, procedure table (with decisions and reasons), then (if decided) the letter panel, both letters and the audit trail.</p>
+<p><strong>Assign / Reassign</strong> (undecided cases only): choose a reviewer (each shows their open count), type a <strong>reason</strong>, click the button. Backend <code>POST /v1/admin/cases/{id}/assign</code>: lock the case; reject if decided;
+reviewer must be an active reviewer; reject if already theirs; <strong>reject if that reviewer treats the patient</strong>; update <code>case_metadata.assigned_reviewer_id/assigned_by/assigned_at</code>; audit <code>assigned</code>
+(first time) or <code>reassigned</code> (with from/to reviewer and your reason).</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A3.1</td>
+<td>PA-00000002 → Assign to <strong>Dr. Rossi</strong>, reason "balance load"</td>
+<td>Reviewer column shows Dr. Elena Rossi; Rossi's <em>My cases</em> now has it; it left everyone's Queue. Audit trail: <code>assigned</code>.</td>
+</tr>
+<tr>
+<td>A3.2</td>
+<td>PA-00000003 → <strong>Reassign</strong> to Rossi, reason "Lee out"</td>
+<td>Lee loses it (his My cases no longer lists it); Rossi gets it. Audit: <code>reassigned</code> with from/to.</td>
+</tr>
+<tr>
+<td>A3.3</td>
+<td>PA-00000001 → assign to <strong>Dr. Nair</strong></td>
+<td>Red: <em>This reviewer treats the patient and may not review the case.</em> (conflict of interest)</td>
+</tr>
+<tr>
+<td>A3.4</td>
+<td>Assign a case to the reviewer it already has</td>
+<td>Red: <em>The case is already assigned to this reviewer.</em></td>
+</tr>
+<tr>
+<td>A3.5</td>
+<td>Leave the reason empty</td>
+<td>Button disabled. (API returns 422 if forced.)</td>
+</tr>
+<tr>
+<td>A3.6</td>
+<td>Open a decided case (PA-4)</td>
+<td>No assign controls (decisions are final; reassignment is only allowed before a decision).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="54-sending-the-letters-the-approval-step">5.4 Sending the letters (the approval step)</h3>
+<p>On a <strong>decided</strong> case you see one of two panels:</p>
+<ul>
+<li><strong>Yellow, "Letters are ready and on hold."</strong> Nothing has been sent. The provider and member cannot see the outcome or letters. Read both letters below the panel, type an optional note, click <strong>Send letters</strong>.</li>
+<li><strong>Green, "Letters sent by … on …".</strong> Already done; the button is gone.</li>
+</ul>
+<p><strong>Backend</strong> (<code>POST /v1/admin/cases/{id}/letters/release</code>), one transaction:</p>
+<pre class="mermaid">flowchart TD
+  CLICK[&quot;Admin clicks Send letters&quot;] --&gt; CHK{&quot;Case decided?&lt;br/&gt;Not already released?&quot;}
+  CHK --&gt;|&quot;not decided&quot;| E1[&quot;409 CASE_NOT_DECIDED&quot;]
+  CHK --&gt;|&quot;already sent&quot;| E2[&quot;409 LETTERS_ALREADY_RELEASED&quot;]
+  CHK --&gt;|&quot;ok&quot;| R[&quot;insert letter_releases&lt;br/&gt;(who, when, note)&quot;]
+  R --&gt; Q[&quot;insert letter_deliveries for the PROVIDER letter&lt;br/&gt;channel = fax, to the physician's fax number + NPI&quot;]
+  Q --&gt; N{&quot;Physician has a fax number?&quot;}
+  N --&gt;|&quot;yes&quot;| QD[&quot;status = queued&quot;]
+  N --&gt;|&quot;no&quot;| FL[&quot;status = failed, error NO_FAX_NUMBER&quot;]
+  Q --&gt; A[&quot;insert audit_events (letters_released)&lt;br/&gt;with both letter tracking IDs&quot;]
+  QD --&gt; CM[&quot;COMMIT&quot;]
+  FL --&gt; CM
+  A --&gt; CM
+  CM --&gt; BG[&quot;right after the commit: background dispatcher sends queued faxes&quot;]
+  CM --&gt; VIS[&quot;Provider + member now see outcome and letters&quot;]
+</pre>
+<p><strong>Stored:</strong> <code>letter_releases</code> (<code>case_id</code>, <code>released_by</code>, <code>released_at</code>, <code>note</code>), <code>letter_deliveries</code> (<code>letter_id</code>, <code>channel='fax'</code>, <code>recipient_npi</code>, <code>destination</code>, <code>status</code>, <code>attempts</code>, …),
+<code>audit_events</code> (<code>letters_released</code>). The database refuses to create a fax row for a case with no release, and refuses a release for an undecided case.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A4.1</td>
+<td>Open <strong>PA-00000005</strong></td>
+<td>Yellow panel <em>Letters are ready and on hold</em>. Provider letter and Member letter shown (tracking IDs differ).</td>
+</tr>
+<tr>
+<td>A4.2</td>
+<td><strong>Before</strong> sending: sign in as <em>Pine Tree front desk</em> and open PA-00000005 (the member API, with <code>backend/scripts/mint_token</code>, behaves the same)</td>
+<td>The provider sees <strong>Ready for review</strong>, no UTN, no letter. Letter download is 404.</td>
+</tr>
+<tr>
+<td>A4.3</td>
+<td>Type note "Reviewed wording" → <strong>Send letters</strong></td>
+<td>Panel turns green: <em>Letters sent by Ops Admin on …</em>. The provider letter's fax badge starts as <em>Fax queued</em> and flips to <strong>Faxed to 207-555-0140</strong> within a second or two (the send runs right after the click; re-open the case or reload the <em>Letter faxes</em> card to see it).</td>
+</tr>
+<tr>
+<td>A4.4</td>
+<td>Sign in as Pine Tree front desk</td>
+<td>PA-00000005 now shows <strong>Non-affirm</strong>, UTN, per-line reasons, the letter, <strong>Download PDF</strong>.</td>
+</tr>
+<tr>
+<td>A4.5</td>
+<td>Member API as Robert Okafor (<code>GET /v1/member/cases</code>)</td>
+<td>PA-00000005 shows <strong>Non-affirm</strong>, UTN; lines Affirm / Non-affirm <strong>without reasons</strong>; the member letter has no clinical reasoning and mentions appeal rights.</td>
+</tr>
+<tr>
+<td>A4.6</td>
+<td>Check <code>backend/storage/outbox/fax/</code></td>
+<td>A <code>LTR-26….pdf</code> (cover sheet addressed to Dr. Naomi Hartwell, NPI <code>2000000010</code>, fax <code>207-555-0140</code>, then the letter) and a <code>.json</code> receipt.</td>
+</tr>
+<tr>
+<td>A4.7</td>
+<td>Audit trail of PA-00000005</td>
+<td>Last row <code>letters_released</code> by Ops Admin with the note and both tracking IDs.</td>
+</tr>
+<tr>
+<td>A4.8</td>
+<td>Try releasing again (Swagger)</td>
+<td>409 <em>The letters for this case were already sent.</em></td>
+</tr>
+<tr>
+<td>A4.9</td>
+<td>Try releasing an undecided case (Swagger, PA-1)</td>
+<td>409 <em>The case has not been decided yet, so there are no letters to send.</em></td>
+</tr>
+<tr>
+<td>A4.10</td>
+<td>Sign in as <strong>Marcus Lee</strong>, try the release endpoint in Swagger</td>
+<td>403. Reviewers cannot approve their own decisions.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="55-audit-trail-bottom-of-the-case-detail">5.5 Audit trail (bottom of the case detail)</h3>
+<p>Every state change writes one row: <strong>when, who (name and role), what, details</strong>. Backend: <code>GET /v1/admin/cases/{id}/audit-trail</code>. The table is <strong>append-only</strong>: the database blocks update,
+delete and truncate.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Written when</th>
+<th>Details include</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>created</code></td>
+<td>provider creates the case</td>
+<td>case number, number of procedures</td>
+</tr>
+<tr>
+<td><code>claimed</code></td>
+<td>reviewer claims</td>
+<td>assigned to</td>
+</tr>
+<tr>
+<td><code>assigned</code> / <code>reassigned</code></td>
+<td>admin assigns</td>
+<td>from, to, reason</td>
+</tr>
+<tr>
+<td><code>decided</code></td>
+<td>reviewer decides</td>
+<td>decision, UTN, per-line results, dismissal reason code, both letter tracking IDs</td>
+</tr>
+<tr>
+<td><code>letters_released</code></td>
+<td>admin sends letters</td>
+<td>both letter tracking IDs, note</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A5.1</td>
+<td>Open PA-00000004</td>
+<td><code>created</code> (Pine Tree front desk, provider_office) → <code>claimed</code> (Dr. Elena Rossi, reviewer) → <code>decided</code> (Dr. Elena Rossi) → <code>letters_released</code> (Ops Admin), in time order. For PA-00000005 the second row is <code>assigned</code> by Ops Admin instead of <code>claimed</code>.</td>
+</tr>
+<tr>
+<td>A5.2</td>
+<td>Try <code>update audit_events set actor_role='admin'</code> in psql</td>
+<td>Fails: <em>audit_events is append-only</em>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="56-letter-faxes-to-physicians">5.6 Letter faxes to physicians</h3>
+<p><strong>Table:</strong> Letter (tracking ID), Case, Physician (NPI), Fax number, Status (sent / queued / failed), Detail (sent time, error or attempts). Button <strong>Send pending faxes now</strong>.
+Backend: <code>GET /v1/admin/deliveries</code>, <code>POST /v1/admin/deliveries/dispatch</code>.</p>
+<p><strong>How sending works:</strong> the release <em>queues</em> the fax in <code>letter_deliveries</code>. A dispatcher then sends it (automatically right after the release commits, or whenever you click the button, or
+<code>make dispatch</code>). It claims rows with <code>FOR UPDATE SKIP LOCKED</code> so two dispatchers never send the same fax twice. Failures are recorded (<code>attempts</code>, <code>last_error</code>) and retried up to 5 times. A
+<code>sent</code> row can never change. <strong>The fax sender is simulated</strong> (writes the PDF to <code>backend/storage/outbox/fax/</code>); a real provider would replace one class.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A6.1</td>
+<td>Open the card after seeding</td>
+<td>PA-4 <strong>sent</strong> (Dr. Hartwell, 207-555-0140); PA-6 <strong>failed</strong>: <em>NO_FAX_NUMBER: the physician has no fax number on file</em> (Dr. Akana).</td>
+</tr>
+<tr>
+<td>A6.2</td>
+<td>Click <strong>Send pending faxes now</strong></td>
+<td><em>Attempted 0: 0 sent, 0 failed.</em> (PA-6 is not retried until a fax number exists; sent faxes are never resent).</td>
+</tr>
+<tr>
+<td>A6.3</td>
+<td>After A4.3</td>
+<td>PA-5 appears as <strong>sent</strong> with Dr. Hartwell's number.</td>
+</tr>
+<tr>
+<td>A6.4</td>
+<td>Give Dr. Akana a number: <code>update physicians set fax_number='808-555-0150' where last_name='Akana'</code> then click <strong>Send pending faxes now</strong></td>
+<td>PA-6 stays failed: a missing-number delivery has no destination stored (it is immutable). This documents a known limit: resending needs a new delivery (see section 12).</td>
+</tr>
+<tr>
+<td>A6.5</td>
+<td>Stop the fax by making the sender fail (automated tests <code>test_failures_are_recorded_and_retried_until_the_limit</code>)</td>
+<td>Failed with attempts counted; later success after the line "recovers"; stops after 5 attempts.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="57-support-panel">5.7 Support panel</h3>
+<p>Answers the support-desk scenario <em>"my submission didn't go through"</em>. Backend: <code>GET /v1/admin/submission-attempts</code> and <code>GET /v1/admin/eligibility-checks</code>.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A8.1</td>
+<td>Provider causes a rejection (P3.7) and copies the <strong>Tracking id</strong> from the red box. Admin → Support → paste → <strong>Find</strong></td>
+<td>A row: red <strong>Rejected</strong>, the tracking id, time, and <strong>every error code, field and message</strong> the provider saw. The clinical note is <strong>not</strong> stored.</td>
+</tr>
+<tr>
+<td>A8.2</td>
+<td>Click <strong>Recent rejections</strong></td>
+<td>List of recent rejected attempts across all facilities.</td>
+</tr>
+<tr>
+<td>A8.3</td>
+<td>Scroll to <strong>Recent failed eligibility checks</strong></td>
+<td>The failed step-1 / step-2 checks from section 3 (e.g. <code>NO_APPROVED_ENROLLMENT</code>), so support can say what the provider saw before they even reached submit.</td>
+</tr>
+<tr>
+<td>A8.4</td>
+<td>A <em>successful</em> creation's tracking id (from the response header <code>X-Tracking-Id</code>)</td>
+<td>Shows <strong>Accepted</strong> with the case link.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="58-the-registry-tab-facility-requests-physician-approvals-facilities-enrollment">5.8 The Registry tab: facility requests, physician approvals, facilities, enrollment</h3>
+<p>The approval hierarchy is: <strong>a facility needs the admin's permission; a physician needs the facility's and then the admin's; a member needs the facility's or one of its physicians' (no admin).</strong> The admin also sees everything.</p>
+<table>
+<thead>
+<tr>
+<th>Sub-tab</th>
+<th>What you can do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Facility requests</strong></td>
+<td>Requests to join that came from the provider portal's <em>Request a new facility</em>. Each card shows the details and the Medicare Part A / B IDs submitted. <strong>Approve facility</strong> creates the facility, its first staff sign-in and its enrollments (they appear in the provider picker at once). <strong>Reject</strong> needs a reason; nothing is created.</td>
+</tr>
+<tr>
+<td><strong>Physician approvals</strong></td>
+<td>Physician requests that a facility has already approved. Each card shows the Medicare details submitted, who requested and who approved at the facility. <strong>Approve physician</strong> approves the physician <em>and</em> their pending enrollments. <strong>Reject</strong> needs a reason, which the facility sees.</td>
+</tr>
+<tr>
+<td><strong>Facilities</strong></td>
+<td>Every approved facility. <strong>Click a row</strong> to open its detail: Medicare parts, logins, case count, <strong>all its physicians</strong> (approval status, enrollments) and <strong>all its members</strong> (coverage, who approved). <strong>+ Enrollment</strong> records another. Below: <strong>Register a new provider</strong> directly (admin is the permission).</td>
+</tr>
+<tr>
+<td><strong>Physicians</strong></td>
+<td>Search; see parts and any pending/expired enrollment; <strong>+ Enrollment</strong>; <strong>Add a physician</strong> to any facility (approved at once, optionally with verified enrollment); <strong>Link an existing physician</strong> (by NPI) to another facility.</td>
+</tr>
+<tr>
+<td><strong>Needs verification</strong></td>
+<td>Approved physicians / facilities with no approved enrollment in force and members with no coverage in force (for example the seeded Dr. Boateng and Grace Delacroix). <strong>Record enrollment / Record coverage</strong>.</td>
+</tr>
+<tr>
+<td><strong>Activity</strong></td>
+<td>Append-only registry audit: when, who, what, which facility. No patient names. Public applicants show as <em>Applicant (public form)</em>.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Backend:</strong> <code>POST /v1/public/facility-requests</code> (the only call that needs no sign-in; it only creates a request), <code>GET /v1/admin/facility-requests</code>, <code>POST .../facility-requests/{id}/approve|reject</code>, <code>GET /v1/admin/facilities/{id}</code> (everything about one facility), <code>GET /v1/admin/physician-approvals</code>, <code>POST /v1/admin/facilities/{fid}/physicians/{pid}/approve</code> and <code>/reject</code> (reason), <code>GET/POST /v1/admin/facilities</code>, <code>POST .../facilities/{id}/physicians</code> (+ <code>/link</code>), <code>POST .../facilities/{id}/members</code>,
+<code>POST /v1/admin/enrollments</code>, <code>POST .../members/{id}/coverages</code>, <code>GET /v1/admin/verification-queue</code>, <code>GET /v1/admin/registry-events</code>, <code>GET /v1/admin/physicians</code>, <code>GET /v1/admin/members</code>.
+Admin cannot approve before the facility has (the server answers <code>INVALID_APPROVAL_STATE</code>).</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A9.1</td>
+<td>After P6.3: sign in as <strong>Ops Admin</strong> → <strong>Registry</strong> → <strong>Physician approvals</strong></td>
+<td>The tab badge shows 1. A card <em>Dr. Ana Delgado · Pine Tree Regional Medical Center</em> with a table of Part A and Part B (Medicare IDs, status <strong>pending</strong>) and <em>approved by facility: Pine Tree front desk</em>.</td>
+</tr>
+<tr>
+<td>A9.2</td>
+<td>Click <strong>Approve physician</strong></td>
+<td>Toast; the card disappears. Her enrollments become <em>approved</em> (see the <strong>Physicians</strong> sub-tab: Part A, Part B badges). Now do P6.5.</td>
+</tr>
+<tr>
+<td>A9.3</td>
+<td>Make another request from the provider portal (P6.1 with a different NPI, then Approve), then <strong>Reject</strong> → type <code>Medicare ID does not match</code> → <strong>Confirm rejection</strong></td>
+<td>Toast. As Pine Tree: the row shows <strong>Rejected</strong> with the reason, and the physician is refused in New request.</td>
+</tr>
+<tr>
+<td>A9.4</td>
+<td><strong>Needs verification</strong></td>
+<td>Seeded Dr. Boateng (enrollment pending), Dr. Lindqvist, Grace Delacroix, Elena Santos, Dmitri Volkov and Lakeshore Home Health. A physician still moving through approval is <strong>not</strong> listed here. <em>Ingrid Solberg (added with coverage by staff) is not listed either.</em></td>
+</tr>
+<tr>
+<td>A9.5</td>
+<td>Click <strong>Record enrollment</strong> on Dr. Boateng → Medicare ID <code>PB900002</code>, status approved → <strong>Record enrollment</strong></td>
+<td>Toast; he leaves the queue; Pine Tree can now use him for a Part B case (the original "not verified" demo).</td>
+</tr>
+<tr>
+<td>A9.6</td>
+<td><strong>Facilities</strong> → <em>Register a new provider</em> (direct): <em>Provider name</em> <code>Maple Grove Orthopedics</code>, <strong>Test NPI</strong>, <em>First staff login</em> <code>Maple front desk</code>, username <code>maple.frontdesk</code>, a password, Part B ticked → <strong>Register provider</strong></td>
+<td>Toast <em>…registered. Maple front desk can sign in with the username "maple.frontdesk".</em> The provider is in the table with <strong>Part B</strong>. The facility appears in the provider portal's picker; its staff sign in with that username and password.</td>
+</tr>
+<tr>
+<td>A9.7</td>
+<td>Register the same NPI again; an NPI like <code>1234567890</code></td>
+<td><code>NPI_ALREADY_REGISTERED</code> (409) / <em>not a valid NPI</em>; messages appear under the field.</td>
+</tr>
+<tr>
+<td>A9.8</td>
+<td><strong>Physicians</strong> → <em>Add a physician</em> to <strong>Aloha Surgery Center</strong>, tick <em>Also record a verified Medicare enrollment</em></td>
+<td>The physician is approved at once (admin skips the approval chain) and shows <strong>Part B</strong> and <code>Practises at: Aloha Surgery Center</code>.</td>
+</tr>
+<tr>
+<td>A9.9</td>
+<td><strong>Link an existing physician by NPI</strong>: Pine Tree + <code>2000000036</code> (Dr. Akana)</td>
+<td>Toast; he practises at Aloha <strong>and</strong> Pine Tree; Pine Tree can now use him (before: <em>is not part of Pine Tree…</em>).</td>
+</tr>
+<tr>
+<td>A9.10</td>
+<td><strong>Members tab</strong> → <em>Add a member</em>: Carol (<code>3QR2ST6UV58</code>, Carol, Nakamura, <code>1944-11-30</code>) to <strong>Pine Tree</strong></td>
+<td>200: linked, not duplicated. With date of birth <code>1944-11-29</code> it is refused: <em>exists but the name or date of birth does not match our record</em>.</td>
+</tr>
+<tr>
+<td>A9.11</td>
+<td><strong>Activity</strong></td>
+<td>Newest first: <em>physician added</em>, <em>physician facility approved</em>, <em>physician approved</em> / <em>rejected</em>, <em>member added</em>, <em>facility registered</em>, <em>enrollment added</em>, <em>coverage added</em>, each with the actor and facility, no patient names.</td>
+</tr>
+<tr>
+<td>A9.12</td>
+<td>Try <code>UPDATE registry_events SET actor_role='x'</code> in psql</td>
+<td>Fails: <em>registry_events is append-only</em>.</td>
+</tr>
+<tr>
+<td>A10.1</td>
+<td>After P0.4: <strong>Registry → Facility requests</strong></td>
+<td>The tab badge shows 1. A card <em>Maple Grove Orthopedics</em> with NPI, type, state, time zone, first login <code>Maple front desk</code> and a table with <em>Part B · FB900001</em>. Click <strong>Approve facility</strong> → toast <em>… Maple front desk can now sign in as "maple.frontdesk".</em> The card disappears and <strong>Facilities</strong> now lists it with <strong>Part B</strong>.</td>
+</tr>
+<tr>
+<td>A10.2</td>
+<td>Make another request (P0.4 with a new NPI), then <strong>Reject</strong> → <code>NPI not found</code> → <strong>Confirm rejection</strong></td>
+<td>Toast. The facility never appears anywhere; the <strong>Activity</strong> tab shows <em>facility requested</em> then <em>facility request rejected</em>.</td>
+</tr>
+<tr>
+<td>A10.3</td>
+<td>Submit the same NPI twice, or an existing facility's NPI (<code>1000000012</code>)</td>
+<td><em>A provider or an open request with this NPI already exists…</em> (deliberately vague: the form is public). A bad NPI or no Medicare ID is refused with messages under the fields.</td>
+</tr>
+<tr>
+<td>A10.4</td>
+<td><strong>Facilities</strong> → click <strong>Pine Tree Regional Medical Center</strong></td>
+<td>A detail card: 3 physicians (Boateng <em>Awaiting verification</em>, Brennan <em>Part A</em>, Hartwell <em>Part B</em>) and 4 members with coverage and <strong>Approved by</strong>. Click <strong>Aloha</strong> instead: only its people. Admin is the only role that can read this (facility staff get <strong>403</strong> from <code>GET /v1/admin/facilities/{id}</code>).</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="6-members-inside-the-admin-portal">6. Members (inside the admin portal)</h2>
+<p>There is <strong>no separate member portal</strong>. Admins hold the cumulative picture, so the member details live in the admin portal: <strong>Admin → Members</strong>.</p>
+<pre class="mermaid">flowchart TD
+  M[&quot;Admin: Members tab&quot;] --&gt; L[&quot;All members, every facility&lt;br/&gt;search by name or member number&quot;]
+  L --&gt;|&quot;click a row&quot;| D[&quot;Member detail&quot;]
+  D --&gt; C[&quot;Coverage periods&quot;]
+  D --&gt; F[&quot;Facilities that have this member&lt;br/&gt;+ who approved them (facility or physician) + when&quot;]
+  D --&gt; K[&quot;All their cases and statuses&quot;]
+  M --&gt; AD[&quot;Add a member to any facility&lt;br/&gt;(or link an existing one if name + DOB match)&quot;]
+  D --&gt; CV[&quot;+ Coverage&quot;]
+</pre>
+<p><strong>Backend:</strong> <code>GET /v1/admin/members?q=</code>, <code>GET /v1/admin/members/{id}</code>, <code>POST /v1/admin/facilities/{id}/members</code>, <code>POST /v1/admin/members/{id}/coverages</code>. The older member API (<code>GET /v1/member/cases</code>, scoped to the member and free of clinical fields) still exists and is tested,
+so a member-facing app could be added later without server changes; only the UI was removed.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M1</td>
+<td><strong>Admin → Members</strong></td>
+<td><em>All members, across every facility</em>: Alice M Whitaker, Robert Okafor, Carol Nakamura, Franklin Brooks … each with their facilities and coverage badge. Search <code>oka</code> narrows it to Robert.</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>Click <strong>Alice M Whitaker</strong></td>
+<td>A card with her <strong>Coverage</strong> (plan and dates), <strong>Facilities that have this member</strong> (Pine Tree, approved by the facility, with the time) and <strong>Cases (1)</strong>: PA-00000001, <em>ready for review</em>.</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>Click <strong>Robert Okafor</strong></td>
+<td>Two facilities (Pine Tree, Desert Sun) and his three cases PA-3, PA-4, PA-5. Admin always sees the true status (PA-5 <em>non-affirm</em>); the member API would still show <em>ready for review</em> until the letters are sent (A4.2).</td>
+</tr>
+<tr>
+<td>M4</td>
+<td>Click <strong>+ Coverage</strong> on a member without coverage (Grace Delacroix), plan + start date → <strong>Record coverage</strong></td>
+<td>Toast; the badge becomes <strong>Coverage verified</strong>; she leaves <strong>Registry → Needs verification</strong>.</td>
+</tr>
+<tr>
+<td>M5</td>
+<td><strong>Add a member</strong> (right-hand form): facility <strong>Aloha</strong>, <strong>Test ID</strong>, a name and date of birth, <em>Also record verified coverage</em> ticked</td>
+<td>Created; she appears in the list with <code>Aloha Surgery Center</code> under Facilities. Entering an existing number with the <strong>same name and DOB</strong> links instead (200); a different DOB is refused.</td>
+</tr>
+<tr>
+<td>M6</td>
+<td>Sign in as any facility's staff and look for Members across facilities</td>
+<td>Not possible: a facility sees only its own members; the admin endpoints answer <strong>403</strong>.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="7-letters-tracking-ids-and-fax">7. Letters, tracking IDs and fax</h2>
+<pre class="mermaid">flowchart LR
+  D[&quot;Reviewer decides&quot;] --&gt; G[&quot;2 letters generated&lt;br/&gt;provider: includes per-line reasons&lt;br/&gt;member: NO clinical reasons&lt;br/&gt;each with its own LTR- tracking ID&quot;]
+  G --&gt; H[&quot;HELD&lt;br/&gt;admin sees them,&lt;br/&gt;provider and member do not&quot;]
+  H --&gt;|&quot;admin: Send letters&quot;| R[&quot;released&quot;]
+  R --&gt; P[&quot;Portal: provider and member see the letter + Download PDF&quot;]
+  R --&gt; F[&quot;Provider letter queued for fax&quot;]
+  F --&gt; X{&quot;Fax number on file?&quot;}
+  X --&gt;|&quot;yes&quot;| S[&quot;dispatcher sends:&lt;br/&gt;cover sheet (name, NPI, fax number, tracking ID) + letter&quot;]
+  X --&gt;|&quot;no&quot;| FAIL[&quot;failed: NO_FAX_NUMBER (visible to admin)&quot;]
+  S --&gt;|&quot;ok&quot;| SENT[&quot;sent (final)&quot;]
+  S --&gt;|&quot;error&quot;| RETRY[&quot;failed, retried up to 5 times&quot;]
+</pre>
+<table>
+<thead>
+<tr>
+<th>Identifier</th>
+<th>Format</th>
+<th>Issued</th>
+<th>Where it appears</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Case number</td>
+<td><code>PA-00000001</code></td>
+<td>case creation</td>
+<td>everywhere</td>
+</tr>
+<tr>
+<td><strong>UTN</strong> (Unique Tracking Number)</td>
+<td><code>UT26</code> + 10 digits (14 chars)</td>
+<td>affirm / non-affirm only</td>
+<td>provider + member letters, case tables</td>
+</tr>
+<tr>
+<td><strong>Letter tracking ID</strong></td>
+<td><code>LTR-26</code> + 8 digits (14 chars)</td>
+<td>each letter, at decision</td>
+<td>top of the letter, PDF, fax cover sheet, audit</td>
+</tr>
+<tr>
+<td>UI/API <strong>tracking id</strong> (UUID)</td>
+<td><code>X-Tracking-Id</code> header</td>
+<td>every API call</td>
+<td>error boxes, <code>submission_attempts</code>, audit rows</td>
+</tr>
+</tbody>
+</table>
+<p>Letter wording (generated text, from the actual seed). Provider letter for a non-affirm:</p>
+<pre><code>Letter tracking ID: LTR-2600000003
+To: Dana Whitfield, Pine Tree Regional Medical Center
+Re: Prior authorization case PA-00000005 for Robert Okafor (member 2AB7CD9XY41)
+Rendering physician: Dr. Naomi Hartwell    Date of service: 2026-12-07
+Your prior authorization request has been NON-AFFIRMED.
+Unique Tracking Number (UTN): UT260000000002
+Decision by procedure:
+  1. 62323 - Epidural injection between the vertebrae, lumbar/sacral, with imaging (units: 1): AFFIRMED
+  2. 64484 - Epidural steroid injection through the nerve opening, lumbar/sacral, each added level (units: 2): NON-AFFIRMED
+       Reason: The medical necessity of an additional level is not documented.
+</code></pre>
+<p>The member's version has the same procedure lines but <strong>no <code>Reason:</code> lines</strong> and ends with appeal-rights text. A dismissal letter (both recipients) says the request was not reviewed and prints the dismissal reason; it has no UTN.</p>
+<hr />
+<h2 id="8-cross-cutting-behaviour-and-how-to-demo-it">8. Cross-cutting behaviour and how to demo it</h2>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>What it means</th>
+<th>How to see it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>One error format</strong></td>
+<td>Every error is <code>{error: {code, message, tracking_id, details[]}}</code>; <code>details</code> lists every problem with <code>field</code> and <code>fix</code></td>
+<td>Any red box in the UI; or Swagger</td>
+</tr>
+<tr>
+<td><strong>Tracking id</strong></td>
+<td>Every response carries <code>X-Tracking-Id</code>; rejected submissions are stored under it</td>
+<td>P3.7 then A8.1</td>
+</tr>
+<tr>
+<td><strong>404 not 403</strong> for things you may not see</td>
+<td>Nobody can discover other people's cases, documents or members</td>
+<td>R1.3, M5; provider A opening provider B's case id</td>
+</tr>
+<tr>
+<td><strong>Same message for unknown / wrong / not-yours member</strong></td>
+<td>No probing for patient numbers</td>
+<td>P2.2-P2.5</td>
+</tr>
+<tr>
+<td><strong>Time zones</strong></td>
+<td>"Date of service not in the past" uses <em>today in the facility's own time zone</em>, so a Honolulu office is not judged by Eastern or UTC time</td>
+<td>Automated test <code>test_today_is_judged_in_the_facilitys_own_timezone</code> fixes a moment where Hawaii is still on Nov 25 while Maine is already Nov 26</td>
+</tr>
+<tr>
+<td><strong>The diagnosis must suit the primary CPT</strong></td>
+<td>UI dropdown shows only paired ICD-10s; the server refuses any other (<code>DIAGNOSIS_NOT_VALID_FOR_PROCEDURE</code>)</td>
+<td>P3.12-P3.17</td>
+</tr>
+<tr>
+<td><strong>No duplicate or overlapping cases</strong></td>
+<td>Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision refused from today through its date of service; dismissals never block; a per-combination database lock makes it race-proof</td>
+<td>P5.x; <code>backend/tests/test_concurrency.py</code></td>
+</tr>
+<tr>
+<td><strong>A physician must be part of the facility, and both must hold the chosen Medicare part</strong></td>
+<td>Checked in step 1 on the server; the database repeats the check when a case is inserted (a Part B enrollment cannot back a Part A case)</td>
+<td>P1.3-P1.9; <code>backend/tests/test_parts_and_affiliation.py</code>; <code>backend/tests/test_db_integrity</code> style raw-SQL attempt in the last test of that file</td>
+</tr>
+<tr>
+<td><strong>Wizard cannot be skipped</strong></td>
+<td><code>POST /cases</code> needs two passing, fresh, unused check ids</td>
+<td>P3.10; or call the endpoint in Swagger with made-up ids → <em>No provider eligibility check with this id was run by you.</em></td>
+</tr>
+<tr>
+<td><strong>Retries are safe (idempotency)</strong></td>
+<td>The same <code>Idempotency-Key</code> + same body returns the original case (HTTP 200, header <code>Idempotent-Replayed: true</code>); same key + different body is 409</td>
+<td>Swagger (the UI sends a fresh key per click); automated tests</td>
+</tr>
+<tr>
+<td><strong>Decisions are final</strong></td>
+<td>Database triggers block any change to a decided case, its lines, letters, eligibility checks, documents and audit rows</td>
+<td>R3.7, R3.11, A5.2; <code>backend/tests/test_db_integrity.py</code></td>
+</tr>
+<tr>
+<td><strong>"Affirmed by nobody" is impossible</strong></td>
+<td>A case can only become affirm / non-affirm / dismissal if <code>case_metadata</code> records who decided it; checked by the database</td>
+<td>R3.11</td>
+</tr>
+<tr>
+<td><strong>Held means held</strong></td>
+<td>The database will not create a fax row for an unreleased case</td>
+<td><code>backend/tests/test_release.py::test_the_database_refuses…</code></td>
+</tr>
+<tr>
+<td><strong>Role in the token is checked against our records</strong></td>
+<td>A token claiming <code>admin</code> for a reviewer's user id is rejected (401)</td>
+<td><code>test_token_role_must_match_our_records</code> / <code>test_unauthenticated_forged…</code></td>
+</tr>
+<tr>
+<td><strong>No PHI in logs or errors</strong></td>
+<td>The access log has user id, method, path, status and duration only; payloads are never logged</td>
+<td>watch the terminal running <code>make run</code> while you click around</td>
+</tr>
+<tr>
+<td><strong>Limits are configuration</strong></td>
+<td>30 units, 12 months, 60-minute check life, 5 fax attempts live in <code>backend/app/config.py</code> (env <code>PA_…</code>)</td>
+<td>change <code>PA_MAX_UNITS_PER_PROCEDURE=10</code>, restart, units 11 now fails</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="9-master-test-checklist">9. Master test checklist</h2>
+<p>Tick each box while testing. IDs match the sections above. Start from the <strong>clean demo state</strong> (section 0).</p>
+<h3 id="provider-portal">Provider portal</h3>
+<ul>
+<li>&#9744; <strong>P4.9-P4.11</strong> Provider list filtered by physician; full details page; held case reveals nothing</li>
+<li>&#9744; <strong>R0.1-R0.2</strong> Reviewer filters and details page</li>
+<li>&#9744; <strong>P3.19-P3.24</strong> Extended fields: priority + SLA, resubmission link, end date, unit limit, modifier, internal-only review fields</li>
+<li>&#9744; <strong>A2.1-A2.2</strong> Admin folders and counts (Unassigned, Open, Affirmed, Non-affirmed, Dismissed, All)</li>
+<li>&#9744; <strong>A2.3-A2.4</strong> Search by case ID and filter by CPT code</li>
+<li>&#9744; <strong>A2.5-A2.7</strong> Cases move between folders; letters-awaiting filter</li>
+<li>&#9744; <strong>A2.8-A2.9</strong> Admin filters (facility, physician) and the full details page</li>
+<li>&#9744; <strong>S1-S3</strong> Credentials required; wrong portal refused; session stored</li>
+<li>&#9744; <strong>S4-S6</strong> Back cannot switch accounts; sign-out clears and revokes</li>
+<li>&#9744; <strong>S7-S8</strong> Facility isolation at sign-in; reviewer accounts; lockout</li>
+<li>&#9744; <strong>P0.1-P0.3</strong> Facility picker; only that facility is visible; no switching, only Sign out</li>
+<li>&#9744; <strong>P0.4-P0.5</strong> Request a new facility: nothing exists until the admin approves</li>
+<li>&#9744; <strong>P1.1</strong> Happy path: Part B case with Dr. Hartwell</li>
+<li>&#9744; <strong>P1.2</strong> Happy path: Part A case with Dr. Brennan (hospital outpatient)</li>
+<li>&#9744; <strong>P1.3-P1.4</strong> Part A case with a Part B-only physician refused; Part B case with a Part A-only physician refused</li>
+<li>&#9744; <strong>P1.5-P1.6</strong> A physician of another facility is refused in both directions (Akana at Pine Tree, Hartwell at Aloha), nothing revealed</li>
+<li>&#9744; <strong>P1.7-P1.9</strong> Part A-only facility (Harbor) and Part B-only facility (Aloha): each refuses the other part</li>
+<li>&#9744; <strong>P1.10-P1.11</strong> Pending enrollment; physician who works nowhere</li>
+<li>&#9744; <strong>P1.12-P1.15</strong> Bad physician NPI, unknown physician, another facility's NPI, bad facility NPI</li>
+<li>&#9744; <strong>P1.16-P1.17</strong> Date picker blocks back dates and dates beyond 12 months; typed back date disables the check; today accepted</li>
+<li>&#9744; <strong>P1.18</strong> Place of service list follows the Medicare part</li>
+<li>&#9744; <strong>P1.19</strong> Editing anything after a passing check voids it (Next disabled until re-checked)</li>
+<li>&#9744; <strong>P1.20-P1.21</strong> Revoked facility enrollment; expired physician enrollment</li>
+<li>&#9744; <strong>P1.22</strong> Failed checks are stored with their part</li>
+<li>&#9744; <strong>P2.1</strong> Happy-path member (Alice)</li>
+<li>&#9744; <strong>P2.2-P2.5</strong> Wrong DOB / unknown number / other facility's patient / unlinked: identical message</li>
+<li>&#9744; <strong>P2.6-P2.7</strong> Expired coverage / no coverage</li>
+<li>&#9744; <strong>P2.8-P2.9</strong> Coverage end date inclusive (2027-01-25 yes, 2027-01-26 no)</li>
+<li>&#9744; <strong>P2.10</strong> Coverage not yet started, then started</li>
+<li>&#9744; <strong>P2.11</strong> Re-running step 1 clears step 2</li>
+<li>&#9744; <strong>P2.12</strong> Editing any member field after a passing check voids it (Next disabled until re-checked)</li>
+<li>&#9744; <strong>P3.1</strong> Create a case (additional CPT + PDF); lands as Ready for review</li>
+<li>&#9744; <strong>P3.2-P3.6</strong> Units, not-required code, unknown code, duplicate code, bad ICD-10</li>
+<li>&#9744; <strong>P3.7</strong> Many mistakes at once: all listed with fixes + tracking id</li>
+<li>&#9744; <strong>P3.8-P3.9</strong> Non-PDF and oversize file rejected</li>
+<li>&#9744; <strong>P3.10</strong> A check cannot open two cases</li>
+<li>&#9744; <strong>P3.11</strong> PDF stored on disk with hash</li>
+<li>&#9744; <strong>P3.12-P3.14</strong> The diagnosis dropdown follows the CPT (17 for 64483, only E11.621 for 15271, only G47.33 for 64582)</li>
+<li>&#9744; <strong>P3.15-P3.16</strong> A diagnosis that no longer fits is cleared; unknown / not-required CPT offers none</li>
+<li>&#9744; <strong>P3.17-P3.18</strong> Server refuses an unpaired diagnosis; only the primary CPT decides</li>
+<li>&#9744; <strong>P5.1-P5.3</strong> Same patient + physician + CPT while a case is ready for review: refused whatever the date; any shared CPT counts</li>
+<li>&#9744; <strong>P5.4-P5.6</strong> After a decision: refused from today through that case's date of service (inclusive), allowed the day after</li>
+<li>&#9744; <strong>P5.7</strong> A decided case with held letters blocks but does not reveal its outcome</li>
+<li>&#9744; <strong>P5.8-P5.10</strong> Different member / different facility+physician are not blocked</li>
+<li>&#9744; <strong>P5.11</strong> A dismissed case does not block</li>
+<li>&#9744; <strong>P5.12-P5.14</strong> Precheck endpoint, server enforcement without the UI, the window after your own decision</li>
+<li>
+<p>&#9744; <strong>P4.1-P4.6</strong> Cases list, detail, held vs released view, letter + PDF download, facility-level sharing, isolation between facilities</p>
+</li>
+<li>
+<p>&#9744; <strong>P6.1-P6.5</strong> Physician request: Part A/B details, facility approval, admin approval, then usable in the wizard</p>
+</li>
+<li>&#9744; <strong>P6.6-P6.7</strong> Member added with coverage, approved by the facility or a physician, usable at once (no admin)</li>
+<li>&#9744; <strong>P6.8-P6.10</strong> Duplicates refused without leaking; field-level validation</li>
+<li>&#9744; <strong>P6.11-P6.12</strong> Own facility only; members and reviewers cannot add or approve anyone</li>
+</ul>
+<h3 id="reviewer-portal">Reviewer portal</h3>
+<ul>
+<li>&#9744; <strong>R1.1</strong> Lee: Queue 2, My cases 3</li>
+<li>&#9744; <strong>R1.2-R1.3</strong> Dr. Nair never sees Alice's case (UI and API 404)</li>
+<li>&#9744; <strong>R1.4-R1.6</strong> Rossi's lists; PDF opens; others' work is private</li>
+<li>&#9744; <strong>R2.1</strong> Claim moves a case to My cases</li>
+<li>&#9744; <strong>R2.2</strong> Two reviewers race: exactly one wins</li>
+<li>&#9744; <strong>R2.3-R2.4</strong> Re-claim is a no-op; audit row written</li>
+<li>&#9744; <strong>R3.1</strong> Affirm: UTN + two held letters</li>
+<li>&#9744; <strong>R3.2-R3.4</strong> Non-affirm validations and success; reasons on provider letter only</li>
+<li>&#9744; <strong>R3.5-R3.6</strong> Dismissal validations and success; no UTN</li>
+<li>&#9744; <strong>R3.7-R3.8</strong> Final decisions; must claim first</li>
+<li>&#9744; <strong>R3.9-R3.11</strong> Audit row, conflict re-check at decision time, DB refuses forged status</li>
+</ul>
+<h3 id="admin-portal">Admin portal</h3>
+<ul>
+<li>&#9744; <strong>A1.1</strong> Workload numbers</li>
+<li>&#9744; <strong>A2.1-A2.7</strong> Table, filters, search, UTN search, Submitted by</li>
+<li>&#9744; <strong>A3.1-A3.6</strong> Assign, reassign, conflict refused, same reviewer refused, reason required, decided cases not reassignable</li>
+<li>&#9744; <strong>A4.1-A4.2</strong> Held panel; provider and member see nothing yet</li>
+<li>&#9744; <strong>A4.3-A4.7</strong> Send letters; fax queued then sent; provider and member now see outcome; fax PDF on disk; audit row</li>
+<li>&#9744; <strong>A4.8-A4.10</strong> No second release; no release before decision; reviewer cannot release</li>
+<li>&#9744; <strong>A5.1-A5.2</strong> Audit trail order; append-only</li>
+<li>&#9744; <strong>A6.1-A6.5</strong> Deliveries card, idempotent dispatch, failed delivery visibility</li>
+<li>
+<p>&#9744; <strong>A8.1-A8.4</strong> Support: find by tracking id, rejections, failed eligibility checks</p>
+</li>
+<li>
+<p>&#9744; <strong>A9.1-A9.3</strong> Physician approvals: approve (enrollments become approved) and reject with a reason</p>
+</li>
+<li>&#9744; <strong>A9.4-A9.5</strong> Needs verification queue; record enrollment for an already-approved physician</li>
+<li>&#9744; <strong>A9.6-A9.7</strong> Register a provider with a staff username and password; invalid or duplicate NPI refused</li>
+<li>&#9744; <strong>A9.8-A9.10</strong> Admin adds physicians and members to any facility, links existing ones, mismatch refused</li>
+<li>&#9744; <strong>A9.11-A9.12</strong> Registry activity log; append-only</li>
+<li>&#9744; <strong>A10.1-A10.3</strong> Facility requests: approve (creates facility + login), reject, duplicates</li>
+<li>&#9744; <strong>A10.4</strong> Facility detail: all its physicians and members (admin only)</li>
+</ul>
+<h3 id="members-admin">Members (admin)</h3>
+<ul>
+<li>&#9744; <strong>M1-M3</strong> All members with coverage, approvers and cases</li>
+<li>&#9744; <strong>M4-M5</strong> Record coverage; add or link a member at any facility</li>
+<li>&#9744; <strong>M6</strong> Facilities never see other facilities' members</li>
+</ul>
+<h3 id="cross-cutting">Cross-cutting</h3>
+<ul>
+<li>&#9744; Error boxes always show message + fix + tracking id</li>
+<li>&#9744; A reviewer cannot use admin endpoints; a provider cannot use reviewer endpoints (403 in Swagger)</li>
+<li>&#9744; <code>make test</code> passes (section 12)</li>
+</ul>
+<hr />
+<h2 id="10-data-dictionary">10. Data dictionary</h2>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Kind</th>
+<th>Purpose</th>
+<th>Written by (when)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>users</code></td>
+<td>identity</td>
+<td>Everyone who can sign in (role: member / provider_office / reviewer / admin)</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>facilities</code></td>
+<td>dimension</td>
+<td>Provider organisation: name, NPI, type, state, <strong>time zone</strong></td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>office_staff</code></td>
+<td>link</td>
+<td>Which facility a provider user belongs to</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>physicians</code></td>
+<td>dimension</td>
+<td>Name, NPI, specialty, state, <strong>fax number</strong></td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>facility_physicians</code></td>
+<td>link</td>
+<td>Which physicians practise at which facility</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>provider_enrollments</code></td>
+<td>dimension</td>
+<td>Medicare <strong>Part A / Part B</strong> enrollment of a facility or a physician: status, MAC, dates</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>requesters</code></td>
+<td>dimension</td>
+<td>Staff contacts at a facility ("who is requesting")</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>members</code></td>
+<td>dimension</td>
+<td>Patient: member number, name, date of birth, <strong>gender and address</strong></td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>coverages</code></td>
+<td>dimension</td>
+<td>Coverage periods per member (plan, start, end)</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>facility_patients</code></td>
+<td>link</td>
+<td>Which patients a facility may submit for</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>reviewer_patient_relationships</code></td>
+<td>link</td>
+<td>Reviewer treats patient, so <strong>may not review</strong></td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>procedure_codes</code></td>
+<td>dimension</td>
+<td>CPT/HCPCS: description, requires prior auth?, <strong>own unit limit and LCD guideline id</strong> (where known)</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>diagnosis_codes</code></td>
+<td>dimension</td>
+<td>ICD-10 and description</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>procedure_diagnosis_pairs</code></td>
+<td>dimension</td>
+<td>Which diagnoses are accepted for which CPT/HCPCS: drives the dropdown <strong>and</strong> a server rule</td>
+<td>seed</td>
+</tr>
+<tr>
+<td><code>eligibility_checks</code></td>
+<td>evidence</td>
+<td>Result of wizard step 1 (with the chosen <strong>Medicare part</strong>) and step 2 (kept even when failed); usable by exactly one case</td>
+<td>steps 1, 2</td>
+</tr>
+<tr>
+<td><code>documents</code></td>
+<td>evidence</td>
+<td>Uploaded PDF metadata (hash, size, storage key)</td>
+<td>step 4</td>
+</tr>
+<tr>
+<td><strong><code>cases</code></strong></td>
+<td><strong>fact (thin)</strong></td>
+<td>Unique id, <strong>case number, case name, status, UTN</strong>, plus the extended case fields: <strong>case type, request type (Initial / Resubmission, linked to the dismissed case), priority, due date (SLA), claim id, created via, service end date</strong></td>
+<td>create, decision</td>
+</tr>
+<tr>
+<td><strong><code>case_metadata</code></strong></td>
+<td><strong>fact</strong></td>
+<td><strong>One FK to every dimension</strong>, <strong>Medicare part</strong>, evidence, assignment, decision, UTN, who/when, plus the extended metadata fields: <strong>place-of-service code (generated), in-review time, updated at / by, version</strong></td>
+<td>create, claim/assign, decision</td>
+</tr>
+<tr>
+<td><code>case_procedures</code></td>
+<td>fact lines</td>
+<td>Primary + additional CPT/HCPCS, units, <strong>modifier</strong>, per-line decision, reason and <strong>decision date</strong></td>
+<td>create, decision</td>
+</tr>
+<tr>
+<td><code>letters</code></td>
+<td>output</td>
+<td>Provider and member letter text + <strong>tracking ID</strong>; immutable</td>
+<td>decision</td>
+</tr>
+<tr>
+<td><code>letter_releases</code></td>
+<td>control</td>
+<td>Admin approval to send a case's letters (who, when, note); append-only</td>
+<td>Send letters</td>
+</tr>
+<tr>
+<td><code>letter_deliveries</code></td>
+<td>outbox</td>
+<td>Fax delivery of the provider letter: NPI, fax number, status, attempts, error</td>
+<td>Send letters, dispatcher</td>
+</tr>
+<tr>
+<td><code>audit_events</code></td>
+<td>audit</td>
+<td>Append-only history: created / claimed / assigned / reassigned / decided / letters_released</td>
+<td>every state change</td>
+</tr>
+<tr>
+<td><code>facility_physicians</code> (approval columns)</td>
+<td>dimension link</td>
+<td><code>approval_status</code> (<code>awaiting_facility</code>, <code>awaiting_admin</code>, <code>approved</code>, <code>rejected</code>), who requested, who approved at the facility, who decided, when, rejection reason. Only <code>approved</code> links may be used on a case (DB-enforced)</td>
+<td>physician requests</td>
+</tr>
+<tr>
+<td><code>facility_patients</code> (approval columns)</td>
+<td>dimension link</td>
+<td><code>approved_by_kind</code> (<code>facility</code> / <code>physician</code>), <code>approved_by_physician_id</code> (must be a physician of the same facility), <code>approved_by_user_id</code>, <code>approved_at</code></td>
+<td>member adds</td>
+</tr>
+<tr>
+<td><code>users</code> (sign-in columns)</td>
+<td>identity</td>
+<td><code>username</code> (unique), <code>password_hash</code> (scrypt, never returned by any endpoint), <code>failed_logins</code>, <code>locked_until</code>, <code>token_version</code> (sign-out increments it)</td>
+<td>sign-in / sign-out</td>
+</tr>
+<tr>
+<td><code>facility_requests</code></td>
+<td>request</td>
+<td>A public request to join: name, NPI, type, state, time zone, first staff name, submitted Part A/B details (<code>jsonb</code>), <code>status</code> (<code>awaiting_admin</code>, <code>approved</code>, <code>rejected</code>), who decided, reason, and the <code>facility_id</code> created on approval. One open request per NPI</td>
+<td>public form</td>
+</tr>
+<tr>
+<td><code>registry_events</code></td>
+<td>audit</td>
+<td>Append-only record of registry changes: facility registered, physician / member added or linked, enrollment or coverage recorded (who, when, which facility; no patient names)</td>
+<td>registry changes</td>
+</tr>
+<tr>
+<td><code>submission_attempts</code></td>
+<td>support</td>
+<td>Every create attempt (accepted or rejected) keyed by tracking id; no clinical note</td>
+<td>create</td>
+</tr>
+</tbody>
+</table>
+<p>Handy queries:</p>
+<pre><code class="language-bash">Q=&quot;docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -P pager=off -c&quot;
+$Q &quot;select c.case_number, c.status, c.utn, (lr.case_id is not null) as letters_sent from cases c left join letter_releases lr on lr.case_id=c.id order by c.case_number&quot;
+$Q &quot;select l.tracking_id, l.recipient, d.status, d.destination, d.recipient_npi, d.attempts, d.last_error from letters l left join letter_deliveries d on d.letter_id=l.id order by l.created_at&quot;
+$Q &quot;select a.occurred_at, u.display_name, a.actor_role, a.action, a.to_status from audit_events a join users u on u.id=a.actor_user_id order by a.id&quot;
+$Q &quot;select tracking_id, outcome, errors-&gt;0-&gt;&gt;'code' first_error from submission_attempts order by created_at desc limit 5&quot;
+</code></pre>
+<hr />
+<h2 id="11-api-cheat-sheet">11. API cheat sheet</h2>
+<p>Open http://localhost:8100/docs to try any of these (use <strong>Authorize</strong> with a token from <code>.venv/bin/cd backend &amp;&amp; .venv/bin/python -m scripts.mint_token &lt;user&gt;</code>; <code>--list</code> shows users).
+Every route requires one named permission; anything else returns 403.</p>
+<table>
+<thead>
+<tr>
+<th>Portal</th>
+<th>Endpoint</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Provider</td>
+<td><code>GET /v1/provider/context</code></td>
+<td>Facility, its physicians and requesters</td>
+</tr>
+<tr>
+<td></td>
+<td><code>GET /v1/provider/reference/procedure-codes?q=</code> · <code>.../diagnosis-codes?procedure_code=64483</code></td>
+<td>Code search; diagnoses accepted for a CPT</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/provider/cases/precheck</code></td>
+<td>Early duplicate warning (changes nothing)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/provider/eligibility/provider</code></td>
+<td>Step 1 (body: <code>facility_npi</code>, <code>physician_npi</code>, <strong><code>part_type</code> A/B</strong>, <code>place_of_service</code>, <code>date_of_service</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/provider/eligibility/member</code></td>
+<td>Step 2</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/provider/documents</code></td>
+<td>Step 4 upload (multipart <code>file</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/provider/cases</code></td>
+<td>Create the case (<code>Idempotency-Key</code> header supported)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>GET /v1/provider/cases</code> · <code>/cases/{id}</code> · <code>/cases/{id}/letter/download</code></td>
+<td>List, detail, letter PDF (after release)</td>
+</tr>
+<tr>
+<td>Reviewer</td>
+<td><code>GET /v1/reviewer/queue</code> · <code>/cases</code> · <code>/cases/{id}</code></td>
+<td>Lists and detail</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/reviewer/cases/{id}/claim</code></td>
+<td>Atomic claim</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/reviewer/cases/{id}/decision</code></td>
+<td>Affirm / non-affirm / dismissal</td>
+</tr>
+<tr>
+<td>Admin</td>
+<td><code>GET /v1/admin/cases</code> (filters <code>status, reviewer_id, facility_id, unassigned, letters_pending, q</code>) · <code>/cases/{id}</code></td>
+<td>Everything</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/admin/cases/{id}/assign</code></td>
+<td>Assign / reassign (reason required)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>POST /v1/admin/cases/{id}/letters/release</code></td>
+<td><strong>Send letters</strong></td>
+</tr>
+<tr>
+<td></td>
+<td><code>GET /v1/admin/cases/{id}/audit-trail</code></td>
+<td>Who/what/when</td>
+</tr>
+<tr>
+<td></td>
+<td><code>GET /v1/admin/cases/{id}/letters/{provider\|member}/download</code></td>
+<td>Either letter as PDF</td>
+</tr>
+<tr>
+<td></td>
+<td><code>GET /v1/admin/deliveries</code> · <code>POST /v1/admin/deliveries/dispatch</code></td>
+<td>Fax status; send now</td>
+</tr>
+<tr>
+<td></td>
+<td><code>GET /v1/admin/submission-attempts</code> · <code>/eligibility-checks</code> · <code>/reviewers/workload</code></td>
+<td>Support + workload</td>
+</tr>
+<tr>
+<td>Provider (registry)</td>
+<td><code>GET/POST /v1/provider/members</code> · <code>GET/POST /v1/provider/physicians</code> · <code>POST /v1/provider/physicians/{id}/approve</code></td>
+<td>Your facility's people. A physician request carries Part A/B details and needs facility then admin approval; a member carries coverage and an approver (facility or physician)</td>
+</tr>
+<tr>
+<td>Admin (registry)</td>
+<td><code>GET /v1/admin/facility-requests</code> · <code>POST .../facility-requests/{id}/approve\|reject</code> · <code>GET /v1/admin/facilities/{id}</code> · <code>GET /v1/admin/members/{id}</code> · <code>GET /v1/admin/physician-approvals</code> · <code>POST .../facilities/{fid}/physicians/{pid}/approve\|reject</code> · <code>GET/POST /v1/admin/facilities</code> · <code>POST .../facilities/{id}/physicians</code> (+ <code>/link</code>) · <code>POST .../facilities/{id}/members</code> · <code>POST /v1/admin/enrollments</code> · <code>POST .../members/{id}/coverages</code> · <code>GET /v1/admin/verification-queue</code> · <code>GET /v1/admin/registry-events</code> · <code>GET /v1/admin/physicians</code> · <code>GET /v1/admin/members</code></td>
+<td>Register providers; add / link people anywhere; record enrollment and coverage; the verification queue and audit</td>
+</tr>
+<tr>
+<td>Member</td>
+<td><code>GET /v1/member/cases</code> · <code>/cases/{id}</code> · <code>/cases/{id}/letter/download</code></td>
+<td>Own cases and letter</td>
+</tr>
+<tr>
+<td>Shared</td>
+<td><code>GET /v1/documents/{id}/content</code></td>
+<td>PDF (only if you may see its case)</td>
+</tr>
+<tr>
+<td>Sign in</td>
+<td><code>POST /v1/auth/login</code> (username, password, portal, facility) · <code>GET /v1/auth/me</code> · <code>POST /v1/auth/logout</code></td>
+<td>Real sign-in; logout revokes every token of that account</td>
+</tr>
+<tr>
+<td>Public</td>
+<td><code>POST /v1/public/facility-requests</code> · <code>GET /v1/public/facilities</code></td>
+<td>Ask to join as a facility (creates a request only); the facility picker (names only)</td>
+</tr>
+<tr>
+<td>Dev only</td>
+<td><code>GET /dev/demo-accounts</code></td>
+<td>Local installs: lists the demo usernames and shared password. It cannot mint a token</td>
+</tr>
+</tbody>
+</table>
+<p>All error codes and their fixes: <a href="ERROR_CODES.md">ERROR_CODES.md</a>.</p>
+<hr />
+<h2 id="12-automated-tests-reset-and-troubleshooting">12. Automated tests, reset and troubleshooting</h2>
+<p><code>make test</code> runs <strong>353 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Tests</th>
+<th>What it proves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test_eligibility.py</code></td>
+<td>25</td>
+<td>Step 1 and 2: NPIs, enrollment status, coverage boundaries, time zones, stored checks</td>
+</tr>
+<tr>
+<td><code>test_parts_and_affiliation.py</code></td>
+<td>26</td>
+<td><strong>Physician must be part of the facility</strong> (both directions, nothing leaked), <strong>Part A / Part B specific providers</strong>, place must suit the part, part stored on the case, database refuses a mismatched case</td>
+</tr>
+<tr>
+<td><code>test_case_creation.py</code></td>
+<td>29</td>
+<td>Wizard enforced by the server, all validation, documents, tracking ids, idempotency, authorisation</td>
+</tr>
+<tr>
+<td><code>test_review.py</code></td>
+<td>19</td>
+<td>Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, conflict rules, audit, workload</td>
+</tr>
+<tr>
+<td><code>test_release.py</code></td>
+<td>12</td>
+<td>Letters held, outcome hidden from provider/member, release, audit, one-time, DB rules</td>
+</tr>
+<tr>
+<td><code>test_letters.py</code></td>
+<td>16</td>
+<td>Tracking ids, fax outbox, dispatch, retries, no-fax-number, PDF downloads</td>
+</tr>
+<tr>
+<td><code>test_visibility.py</code></td>
+<td>13</td>
+<td>Who sees what, notes never reach members, document access, pagination</td>
+</tr>
+<tr>
+<td><code>test_db_integrity.py</code></td>
+<td>8</td>
+<td>Raw-SQL attacks on the guarantees ("affirmed by nobody", append-only tables)</td>
+</tr>
+<tr>
+<td><code>test_diagnosis_and_duplicates.py</code></td>
+<td>25</td>
+<td>Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, decided-case date window, dismissals, held letters not leaked, precheck</td>
+</tr>
+<tr>
+<td><code>test_case_fields.py</code></td>
+<td>23</td>
+<td>Extended fields: priority and SLA due date, resubmission linking, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields</td>
+</tr>
+<tr>
+<td><code>test_case_details.py</code></td>
+<td>13</td>
+<td>Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, filter options never include patients a reviewer treats, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release)</td>
+</tr>
+<tr>
+<td><code>test_auth.py</code></td>
+<td>18</td>
+<td>Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password</td>
+</tr>
+<tr>
+<td><code>test_registry.py</code></td>
+<td>58</td>
+<td>A facility request that creates nothing until an admin approves (public endpoint, validation, duplicates, reject), admin drill-downs, facilities never seeing each other, physician request → facility approval → admin approval (and rejection with reason, no jumping the queue, only your own facility), member approved by facility or a physician with no admin, validation, duplicates without leaks, verification queue, a brand-new provider + physician + member completing the whole wizard, DB guards, append-only audit</td>
+</tr>
+<tr>
+<td><code>test_concurrency.py</code></td>
+<td>4</td>
+<td>Real simultaneous requests: one claim wins; one decision wins; <strong>two submissions for the same patient + CPT cannot both succeed</strong></td>
+</tr>
+<tr>
+<td><code>test_contract.py</code></td>
+<td>35</td>
+<td>Every route has a permission; error catalogue matches the code; OpenAPI shape</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Troubleshooting</strong></p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sign-in says <em>Incorrect username or password</em> for a demo account</td>
+<td>Database not seeded (<code>make seed</code>), or the account is locked after 5 failures (wait 15 minutes or re-seed). The password is <code>oXbRiDgEhEaLtH@26</code></td>
+</tr>
+<tr>
+<td>UI is stuck on the sign-in or portal screens</td>
+<td>API not running on :8100 → <code>make run</code>; clear <code>pa.session</code> from Local Storage</td>
+</tr>
+<tr>
+<td><code>make seed</code> fails with duplicate key</td>
+<td>Seed only runs on an empty database → <code>make reset</code> (or <code>make reset SEED=seed-showcase</code>)</td>
+</tr>
+<tr>
+<td>Fax stays <em>queued</em></td>
+<td>Click <strong>Send pending faxes now</strong>, or <code>make dispatch</code></td>
+</tr>
+<tr>
+<td>Walkthrough numbers differ from this guide</td>
+<td>You created extra cases, physicians or members; reset (section 0)</td>
+</tr>
+<tr>
+<td><em>"That case is no longer available to you"</em>, or a raw <em>Case not found</em>, on a reviewer screen</td>
+<td>The page was open while the data changed: another person claimed or was assigned the case, it was decided, <strong>or the database was reset</strong> (a reset gives every case a new internal id). The screen now says so, closes the stale card and refreshes the lists. Reload the browser page after any reset.</td>
+</tr>
+<tr>
+<td><code>address already in use</code> on 8000</td>
+<td>Another app uses 8000; this project uses <strong>8100</strong></td>
+</tr>
+<tr>
+<td>Docker errors</td>
+<td><code>colima start</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Known limits (deliberate for a POC, listed so nobody is surprised)</strong>
+* The fax sender is <strong>simulated</strong>; email/SMS are not built.
+* A delivery with no fax number is recorded as failed and <strong>not retried automatically</strong>, even after you add a number (needs a "resend" feature).
+* Letters cannot be edited before sending; the admin approves or does not.
+* Eligibility is checked against this system's own tables, not an external payer or CMS service.
+* The clinical note is not field-encrypted; there is no virus scan on uploads; access (read) auditing is limited to the access log.</p>
+<hr />
+<h2 id="13-glossary">13. Glossary</h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Prior authorization (PA)</strong></td>
+<td>Approval a plan gives before a procedure is performed</td>
+</tr>
+<tr>
+<td><strong>CPT / HCPCS</strong></td>
+<td>Codes for procedures and supplies (5 digits, or one letter + 4 digits)</td>
+</tr>
+<tr>
+<td><strong>ICD-10</strong></td>
+<td>Diagnosis code (e.g. <code>M54.16</code>)</td>
+</tr>
+<tr>
+<td><strong>NPI</strong></td>
+<td>National Provider Identifier, 10 digits with a check digit</td>
+</tr>
+<tr>
+<td><strong>Medicare Part A / Part B</strong></td>
+<td>Hospital / outpatient-and-physician coverage. In this POC a case is opened for ONE part and both the facility and the physician must be enrolled in it</td>
+</tr>
+<tr>
+<td><strong>MAC</strong></td>
+<td>Medicare Administrative Contractor (the regional processor named on an enrollment)</td>
+</tr>
+<tr>
+<td><strong>Affirm / Non-affirm / Dismissal</strong></td>
+<td>Approved / not approved / closed without a clinical decision</td>
+</tr>
+<tr>
+<td><strong>UTN</strong></td>
+<td>Unique Tracking Number issued for an affirm or non-affirm decision</td>
+</tr>
+<tr>
+<td><strong>Dimension / fact table</strong></td>
+<td>Reference data describing who/what vs the central record (<code>case_metadata</code>) that points to it</td>
+</tr>
+<tr>
+<td><strong>Facility request</strong></td>
+<td>A public ask to join as a facility. Creates nothing until an admin approves; approval creates the facility, its first login and its enrollments</td>
+</tr>
+<tr>
+<td><strong>Physician approval chain</strong></td>
+<td>A physician added by staff must be approved by the facility, then by admin; only then are their Medicare details approved and can they be the rendering physician</td>
+</tr>
+<tr>
+<td><strong>Member approval</strong></td>
+<td>A member added by staff is approved by the facility or one of its physicians; no admin step</td>
+</tr>
+<tr>
+<td><strong>Held / released letters</strong></td>
+<td>Generated but invisible vs approved by an admin and delivered</td>
+</tr>
+<tr>
+<td><strong>Outbox</strong></td>
+<td>A database row recording "this must be sent", processed later, so nothing is lost</td>
+</tr>
+<tr>
+<td><strong>Idempotency key</strong></td>
+<td>A client-chosen id that makes a retried request safe</td>
+</tr>
+<tr>
+<td><strong>Conflict of interest</strong></td>
+<td>A reviewer who treats the patient may never review that patient's case</td>
+</tr>
+<tr>
+<td><strong>PHI</strong></td>
+<td>Protected health information (HIPAA)</td>
+</tr>
+</tbody>
+</table>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
+// Explicit, unique ids and one diagram at a time (Mermaid's generated ids come from the clock and can collide).
+let n = 0;
+for (const el of document.querySelectorAll("pre.mermaid")) {
+  try {
+    const { svg } = await mermaid.render(`diagram-${++n}`, el.textContent);
+    el.innerHTML = svg;
+  } catch (e) { console.error("diagram failed", n, e); }
+}
+</script></body></html>
