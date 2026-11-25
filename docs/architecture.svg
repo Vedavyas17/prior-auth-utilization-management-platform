@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 490" font-family="'Chalkboard SE','Bradley Hand','Segoe Print','Comic Sans MS',cursive">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 810" font-family="'Chalkboard SE','Bradley Hand','Segoe Print','Comic Sans MS',cursive">
 <defs>
 <marker id="a" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M2,2 L10,6 L2,10" fill="none" stroke="#1b1b1b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
 <filter id="rough" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter>
 </defs>
-<rect width="1720" height="490" fill="#fff"/>
+<rect width="1720" height="810" fill="#fff"/>
 <g filter="url(#rough)" stroke-linecap="round">
 <rect x="30" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
 <line x1="217" y1="234.0" x2="271" y2="234.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
@@ -56,5 +56,51 @@
 <text x="1347.5" y="67.0" text-anchor="middle" font-size="14">Fax to physician</text>
 <text x="1347.5" y="85.0" text-anchor="middle" font-size="14">(simulated today)</text>
 </g>
-<text x="860.0" y="472" text-anchor="middle" font-size="14" fill="#555">Every step is written to the audit trail. Decision letters stay held until an admin approves them.</text>
+<text x="860.0" y="474" text-anchor="middle" font-size="14" fill="#555">Every step is written to the audit trail. Decision letters stay held until an admin approves them.</text>
+<line x1="40" y1="496" x2="1680" y2="496" stroke="#bbb" stroke-width="1.5" stroke-dasharray="3 7"/>
+<g filter="url(#rough)">
+<rect x="20" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="360" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="700" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1040" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1380" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="20" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="360" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="700" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1040" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1380" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+</g>
+<g fill="#1b1b1b">
+<text x="860" y="522" text-anchor="middle" font-size="22" font-weight="bold">Tech stack: what is used, and where</text>
+<text x="180.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">React 19 + TypeScript</text>
+<text x="180.0" y="618" text-anchor="middle" font-size="13.5">Browser UI: the wizard, case lists</text>
+<text x="180.0" y="637" text-anchor="middle" font-size="13.5">and the three portals</text>
+<text x="520.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">Vite</text>
+<text x="520.0" y="618" text-anchor="middle" font-size="13.5">Dev server (proxies /api to the API)</text>
+<text x="520.0" y="637" text-anchor="middle" font-size="13.5">and the production build</text>
+<text x="860.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">FastAPI</text>
+<text x="860.0" y="618" text-anchor="middle" font-size="13.5">REST API with one router per portal,</text>
+<text x="860.0" y="637" text-anchor="middle" font-size="13.5">interactive docs at /docs</text>
+<text x="1200.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">pydantic v2</text>
+<text x="1200.0" y="618" text-anchor="middle" font-size="13.5">Validates every request and shapes</text>
+<text x="1200.0" y="637" text-anchor="middle" font-size="13.5">each response per audience</text>
+<text x="1540.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">SQLAlchemy 2 + psycopg 3</text>
+<text x="1540.0" y="618" text-anchor="middle" font-size="13.5">How the services read and write</text>
+<text x="1540.0" y="637" text-anchor="middle" font-size="13.5">PostgreSQL</text>
+<text x="180.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">PostgreSQL 16</text>
+<text x="180.0" y="738" text-anchor="middle" font-size="13.5">Stores cases; CHECKs and triggers</text>
+<text x="180.0" y="757" text-anchor="middle" font-size="13.5">enforce the rules and audit trail</text>
+<text x="520.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">Alembic</text>
+<text x="520.0" y="738" text-anchor="middle" font-size="13.5">Versioned schema migrations</text>
+<text x="520.0" y="757" text-anchor="middle" font-size="13.5">(0001 to 0011)</text>
+<text x="860.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">PyJWT + scrypt</text>
+<text x="860.0" y="738" text-anchor="middle" font-size="13.5">Signed sign-in tokens and</text>
+<text x="860.0" y="757" text-anchor="middle" font-size="13.5">password hashing</text>
+<text x="1200.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">fpdf2</text>
+<text x="1200.0" y="738" text-anchor="middle" font-size="13.5">Builds the decision-letter PDFs</text>
+<text x="1200.0" y="757" text-anchor="middle" font-size="13.5">for providers and members</text>
+<text x="1540.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">Docker</text>
+<text x="1540.0" y="738" text-anchor="middle" font-size="13.5">Runs PostgreSQL locally</text>
+<text x="1540.0" y="757" text-anchor="middle" font-size="13.5">(docker compose)</text>
+</g>
 </svg>
