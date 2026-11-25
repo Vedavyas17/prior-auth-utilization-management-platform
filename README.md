@@ -50,7 +50,7 @@ Fixed values live in one file per side: `backend/app/constants.py` and `frontend
    make ui
    ```
 
-Other commands: `make reset` drops the database and rebuilds it from scratch (`make reset SEED=seed-showcase` loads the larger showcase data with six ready-made cases), `make dispatch` sends queued decision-letter faxes (`ARGS="--loop 15"` keeps it running), `make test` runs the backend test suite (it builds its own throwaway databases from the real migrations, and uses the larger showcase dataset as test data), `make lint` runs ruff, eslint, prettier and tsc, and `make help` lists the rest.
+Other commands: `make reset` drops the database and rebuilds it from scratch (`make reset SEED=seed-showcase` loads the larger showcase data with six ready-made cases), `make dispatch` sends queued decision-letter faxes (`ARGS="--loop 15"` keeps it running), `make test` runs the backend test suite (it builds its own throwaway databases from the real migrations, and uses the larger showcase dataset as test data), `make lint` runs ruff, eslint, prettier and tsc, and `make walkthrough` and `make er-diagram` rebuild the generated docs, and `make help` lists the rest.
 
 ### Sign in
 
@@ -75,6 +75,15 @@ cd backend
 T=$(.venv/bin/python -m scripts.mint_token facility1.frontdesk)
 curl -s localhost:8100/v1/provider/context -H "Authorization: Bearer $T"
 ```
+
+## Documentation
+
+- [Walkthrough and test guide](docs/WALKTHROUGH.md) ([HTML](docs/WALKTHROUGH.html)): every screen, what the backend does, and a tick-box checklist.
+- [Manual test scenarios](docs/MANUAL_TEST_SCENARIOS.md): the full checklist for the demo dataset.
+- [Architecture](docs/ARCHITECTURE.md): the reasoning behind the design, and how it would run on AWS.
+- [Database design](docs/ER_DIAGRAM.md): ER diagrams generated from the live schema.
+- [Error codes](docs/ERROR_CODES.md): the stable error contract for API clients.
+- [The original brief](docs/CHALLENGE.md).
 
 ## Decisions and assumptions
 
