@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -29,7 +29,7 @@ Reader = Annotated[Principal, Depends(require(Permission.REVIEW_READ))]
     "/queue",
     response_model=PageOut[ReviewerCaseOut],
     summary="Unassigned cases you may pick up (oldest first)",
-    description="Cases for patients you treat are never shown.",
+    description="Every unassigned, undecided case. Claim one to make it yours.",
 )
 def queue(
     session: SessionDep,
@@ -45,7 +45,7 @@ def queue(
         limit=page.limit,
         offset=page.offset,
         extra_filters=(
-            reviewer_queue_filter(principal.user_id),
+            reviewer_queue_filter(),
             *queries.case_filters(physician_id=physician_id, facility_id=facility_id, q=q),
         ),
         oldest_first=True,
@@ -55,7 +55,13 @@ def queue(
     )
 
 
-@router.get("/cases", response_model=PageOut[ReviewerCaseOut], summary="Cases assigned to you")
+@router.get(
+    "/cases",
+    response_model=PageOut[ReviewerCaseOut],
+    summary="Cases assigned to you, or (scope=all) every case",
+    description="`scope=mine` (default) lists the cases assigned to you. `scope=all` lists every case read-only: "
+    "any reviewer can view any case, but only the reviewer it is assigned to can decide it.",
+)
 def my_cases(
     session: SessionDep,
     page: PageDep,
@@ -64,6 +70,7 @@ def my_cases(
     facility_id: uuid.UUID | None = None,
     status: CaseStatus | None = None,
     q: Annotated[str | None, Query(max_length=60)] = None,
+    scope: Literal["mine", "all"] = "mine",
 ):
     rows, total = queries.list_visible(
         session,
@@ -71,7 +78,7 @@ def my_cases(
         limit=page.limit,
         offset=page.offset,
         extra_filters=(
-            CaseMetadata.assigned_reviewer_id == principal.user_id,
+            *((CaseMetadata.assigned_reviewer_id == principal.user_id,) if scope == "mine" else ()),
             *queries.case_filters(physician_id=physician_id, facility_id=facility_id, status=status, q=q),
         ),
     )
@@ -82,7 +89,7 @@ def my_cases(
 
 @router.get(
     "/filters",
-    summary="Physicians and facilities that appear on the cases you may see (for the list filters)",
+    summary="Physicians and facilities that appear on cases (for the list filters)",
 )
 def filters(session: SessionDep, principal: Reader):
     where = visible_to(principal)
@@ -143,8 +150,11 @@ def claim(
         "**Final**: a decided case can never be changed."
     ),
     responses={
-        403: {"model": ErrorResponse, "description": "CONFLICT_OF_INTEREST: you treat this patient."},
-        409: {"model": ErrorResponse, "description": "Not assigned to you yet, or already decided."},
+        403: {
+            "model": ErrorResponse,
+            "description": "CASE_ASSIGNED_TO_ANOTHER_REVIEWER: only the assigned reviewer decides.",
+        },
+        409: {"model": ErrorResponse, "description": "Not assigned to anyone yet, or already decided."},
         422: {"model": ErrorResponse, "description": "Incomplete or invalid decision. `details[]` lists everything."},
     },
 )

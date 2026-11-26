@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import select
 
-from app.models import AuditEvent, Case, ReviewerPatientRelationship
+from app.models import AuditEvent, Case
 from app.seed.reference import sid
 from tests.helpers import BOB, CPTS, claim, created, decide, non_affirm_body
 
@@ -15,18 +15,16 @@ def assign(client, auth, case, reviewer, reason="balance load", user="admin"):
 
 
 # ----------------------------------------------------------------------------- queue, claim, assign
-def test_queue_hides_patients_the_reviewer_treats(client, auth):
+def test_every_reviewer_sees_every_unassigned_case_in_the_queue(client, auth):
     alice, bob = created(client, auth), created(client, auth, member=BOB)
-    nair = client.get("/v1/reviewer/queue", headers=auth("reviewer_nair")).json()  # Dr. Nair treats Alice
-    lee = client.get("/v1/reviewer/queue", headers=auth("reviewer_lee")).json()
-    assert [c["id"] for c in nair["items"]] == [bob["id"]] and nair["total"] == 1
-    assert {c["id"] for c in lee["items"]} == {alice["id"], bob["id"]}
+    for reviewer in ("reviewer_nair", "reviewer_lee", "reviewer_rossi"):
+        queue = client.get("/v1/reviewer/queue", headers=auth(reviewer)).json()
+        assert {c["id"] for c in queue["items"]} == {alice["id"], bob["id"]}, reviewer
 
 
-def test_conflicted_reviewer_cannot_claim_or_even_see_the_case(client, auth):
+def test_any_reviewer_can_claim_a_case_whoever_the_patient_is(client, auth):
     alice = created(client, auth)
-    assert claim(client, auth, alice, "reviewer_nair").status_code == 404
-    assert client.get(f"/v1/reviewer/cases/{alice['id']}", headers=auth("reviewer_nair")).status_code == 404
+    assert claim(client, auth, alice, "reviewer_nair").status_code == 200
 
 
 def test_claim_is_exclusive_and_idempotent_for_the_owner(client, auth, db):
@@ -49,16 +47,15 @@ def test_admin_assigns_from_the_queue_then_reassigns_and_the_old_owner_loses_acc
     assert first.status_code == 200 and first.json()["assigned_reviewer_name"] == "Marcus Lee, RN"
     assert client.get("/v1/reviewer/queue", headers=auth("reviewer_rossi")).json()["total"] == 0  # no longer unassigned
     assert assign(client, auth, bob, "reviewer_rossi", "Lee out sick").status_code == 200
-    assert client.get(f"/v1/reviewer/cases/{bob['id']}", headers=auth("reviewer_lee")).status_code == 404
-    assert decide(client, auth, bob, {"decision": "affirm"}, "reviewer_lee").status_code == 404
+    # the old owner can still read the case, but can no longer decide it
+    assert client.get(f"/v1/reviewer/cases/{bob['id']}", headers=auth("reviewer_lee")).status_code == 200
+    old = decide(client, auth, bob, {"decision": "affirm"}, "reviewer_lee")
+    assert old.status_code == 403 and old.json()["error"]["code"] == "CASE_ASSIGNED_TO_ANOTHER_REVIEWER"
     assert decide(client, auth, bob, {"decision": "affirm"}, "reviewer_rossi").status_code == 200
 
 
 def test_assignment_rules(client, auth):
     alice = created(client, auth)
-    conflicted = assign(client, auth, alice, "reviewer_nair")
-    assert conflicted.status_code == 422
-    assert conflicted.json()["error"]["details"][0]["code"] == "REVIEWER_CONFLICT_OF_INTEREST"
     not_a_reviewer = assign(client, auth, alice, "admin")
     assert not_a_reviewer.json()["error"]["details"][0]["code"] == "REVIEWER_NOT_FOUND"
     assert assign(client, auth, alice, "reviewer_lee").status_code == 200
@@ -217,16 +214,21 @@ def test_cannot_decide_unassigned_or_someone_elses_case(client, auth):
     unassigned = decide(client, auth, case, {"decision": "affirm"})
     assert unassigned.status_code == 409 and unassigned.json()["error"]["code"] == "CASE_NOT_ASSIGNED"
     claim(client, auth, case)
-    assert decide(client, auth, case, {"decision": "affirm"}, "reviewer_rossi").status_code == 404
+    other = decide(client, auth, case, {"decision": "affirm"}, "reviewer_rossi")
+    assert other.status_code == 403 and other.json()["error"]["code"] == "CASE_ASSIGNED_TO_ANOTHER_REVIEWER"
 
 
-def test_conflict_is_rechecked_at_decision_time(client, auth, db, seeded):
-    bob = created(client, auth, member=BOB)
-    claim(client, auth, bob)
-    db.add(ReviewerPatientRelationship(reviewer_id=seeded.users["reviewer_lee"].id, member_id=seeded.members["bob"].id))
-    db.commit()  # Marcus is recorded as treating Bob AFTER the claim
-    r = decide(client, auth, bob, {"decision": "affirm"})
-    assert r.status_code == 403 and r.json()["error"]["code"] == "CONFLICT_OF_INTEREST"
+def test_other_reviewers_can_view_an_assigned_case_but_only_the_owner_decides(client, auth):
+    case = created(client, auth, member=BOB)
+    claim(client, auth, case, "reviewer_lee")
+    seen = client.get(f"/v1/reviewer/cases/{case['id']}", headers=auth("reviewer_rossi"))
+    assert seen.status_code == 200 and seen.json()["assigned_reviewer_name"] == "Marcus Lee, RN"
+    everything = client.get("/v1/reviewer/cases?scope=all", headers=auth("reviewer_rossi")).json()
+    assert [c["id"] for c in everything["items"]] == [case["id"]]  # not in "mine", but in "all"
+    assert client.get("/v1/reviewer/cases", headers=auth("reviewer_rossi")).json()["total"] == 0
+    assert claim(client, auth, case, "reviewer_rossi").status_code == 409  # cannot take it over either
+    assert decide(client, auth, case, {"decision": "affirm"}, "reviewer_rossi").status_code == 403
+    assert decide(client, auth, case, {"decision": "affirm"}, "reviewer_lee").status_code == 200
 
 
 @pytest.mark.parametrize("user", ["admin", "office_pine_tree", "member_bob"])

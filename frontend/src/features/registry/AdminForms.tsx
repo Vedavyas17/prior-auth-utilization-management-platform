@@ -102,10 +102,13 @@ export function CoverageForm({
   memberId,
   memberName,
   onDone,
+  path = `/v1/admin/members/${memberId}/coverages`,
 }: {
   memberId: string;
   memberName: string;
   onDone: () => void;
+  /** Where to post: admins use their own endpoint, facility staff use `/v1/provider/members/{id}/coverages`. */
+  path?: string;
 }) {
   const toast = useToast();
   const [f, setF] = useState({ plan_name: "Oxbridge Medicare Advantage PPO", start_date: today(), end_date: "" });
@@ -114,7 +117,7 @@ export function CoverageForm({
   const submit = async () => {
     setError(undefined);
     try {
-      await api(`/v1/admin/members/${memberId}/coverages`, {
+      await api(path, {
         method: "POST",
         body: { ...f, end_date: f.end_date || null },
       });
@@ -496,7 +499,7 @@ export function AddPerson({
           </>
         ) : (
           <>
-            <Field label="Member number" error={errs.member_number}>
+            <Field label="MBI" error={errs.member_number}>
               <div style={{ display: "flex", gap: 8 }}>
                 <input value={m.member_number} onChange={(e) => setM({ ...m, member_number: e.target.value })} />
                 <button
@@ -544,8 +547,8 @@ export function AddPerson({
               </div>
             )}
             <div className="muted" style={{ fontSize: 12.5 }}>
-              If the member number already exists with the same name and date of birth, they are linked to this facility
-              instead.
+              If the MBI already exists with the same name and date of birth, they are linked to this facility instead.
+              The member shows in the admin lists once a case exists for them.
             </div>
           </>
         )}

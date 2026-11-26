@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { api } from "../../api/client";
 import { type Case } from "../../api/types";
+import { auditTransition } from "../../components/badges";
 import { CaseDetailPage } from "../../components/CaseDetail";
 import { ErrorBox } from "../../components/feedback";
 import { LetterView } from "../../components/letters";
@@ -139,7 +140,7 @@ export function AdminCaseDetail({
                   {e.actor_name} <span className="muted">({e.actor_role})</span>
                 </td>
                 <td>
-                  {e.action} → {e.to_status}
+                  {e.action}: <span className="muted">{auditTransition(e)}</span>
                 </td>
                 <td className="muted">
                   {Object.entries(e.details)

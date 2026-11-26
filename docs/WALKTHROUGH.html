@@ -24,7 +24,7 @@ Case numbers count up from PA-1000 in the order you create cases. If you create 
 <li><a href="#1-the-big-picture">1. The big picture</a>: portals, case lifecycle, end-to-end sequence, data model, who can do what</li>
 <li><a href="#2-test-data-cheat-sheet">2. Test data cheat sheet</a>: who to sign in as, facilities, physicians, members, codes, and the four cases the scenarios create</li>
 <li><a href="#3-provider-portal">3. Provider portal</a>: the 4-step wizard and the cases list</li>
-<li><a href="#4-reviewer-portal">4. Reviewer portal</a>: queue, claim, affirm / non-affirm / dismiss</li>
+<li><a href="#4-reviewer-portal">4. Reviewer portal</a>: queue, my cases, all cases (read-only), claim, affirm / non-affirm / dismiss</li>
 <li><a href="#5-admin-portal">5. Admin portal</a>: workload, assign, send letters, audit trail, faxes, support</li>
 <li><a href="#6-members-inside-the-admin-portal">6. Members (inside the admin portal)</a></li>
 <li><a href="#7-letters-tracking-ids-and-fax">7. Letters, tracking IDs and fax</a></li>
@@ -102,7 +102,7 @@ While signed in there is no way to switch accounts: the browser's Back button st
 <tr>
 <td>Reviewer</td>
 <td><code>reviewer1</code> · <code>reviewer2</code> · <code>reviewer3</code></td>
-<td>REVIEWER-1 · REVIEWER-2 (treats MEMBER-1A) · REVIEWER-3 (treats MEMBER-2A)</td>
+<td>REVIEWER-1 · REVIEWER-2 · REVIEWER-3 (three reviewers, none linked to any patient, physician or facility)</td>
 </tr>
 <tr>
 <td>Provider: FACILITY-1</td>
@@ -170,7 +170,7 @@ While signed in there is no way to switch accounts: the browser's Back button st
 </tbody>
 </table>
 <p><strong>About dates.</strong> Seeded dates are relative to the day you seed. Examples in this guide use <strong>today = 2026-11-25</strong>. Adjust accordingly.
-The wizard's default date of service is today + 21 days.</p>
+The wizard's default date of service is today (in the facility's time zone).</p>
 <hr />
 <h2 id="1-the-big-picture">1. The big picture</h2>
 <h3 id="11-three-portals-one-api-one-database">1.1 Three portals, one API, one database</h3>
@@ -178,7 +178,7 @@ The wizard's default date of service is today + 21 days.</p>
   subgraph Browser[&quot;Browser: React UI on :5173&quot;]
     P[&quot;Provider portal&lt;br/&gt;4-step wizard + my cases&quot;]
     R[&quot;Reviewer portal&lt;br/&gt;queue, claim, decide&quot;]
-    A[&quot;Admin portal&lt;br/&gt;assign, send letters, audit, support,&lt;br/&gt;approve facilities + physicians, all members&quot;]
+    A[&quot;Admin portal&lt;br/&gt;assign, send letters, audit, support,&lt;br/&gt;approve facilities + physicians, members who have a case&quot;]
   end
   Browser --&gt;|&quot;/api/* (proxied)&quot;| API[&quot;FastAPI :8100&lt;br/&gt;thin routers per portal&lt;br/&gt;services + pure rules&quot;]
   API --&gt; DB[(&quot;PostgreSQL&lt;br/&gt;dimensions + fact tables&lt;br/&gt;CHECKs and triggers&quot;)]
@@ -186,7 +186,7 @@ The wizard's default date of service is today + 21 days.</p>
   API -.-&gt;|&quot;later: real fax provider&quot;| FAX[&quot;Fax&quot;]
 </pre>
 <h3 id="12-case-lifecycle">1.2 Case lifecycle</h3>
-<p>A case has exactly four statuses. Assignment and letter release are <em>not</em> statuses; they are extra facts about a <code>ready_for_review</code> or decided case.</p>
+<p>A case has exactly four statuses. Assignment and letter release are <em>not</em> statuses; they are extra facts about a <code>ready_for_review</code> or decided case. The admin and reviewer screens show a <code>ready_for_review</code> case that a reviewer holds as <strong>In review</strong>; providers keep seeing <em>Ready for review</em> until the letters are sent.</p>
 <pre class="mermaid">stateDiagram-v2
   [*] --&gt; ready_for_review: provider creates case (wizard steps 1-4)
   state ready_for_review {
@@ -267,8 +267,6 @@ The wizard's default date of service is today + 21 days.</p>
   facilities ||--o{ facility_patients : &quot;treats&quot;
   members ||--o{ facility_patients : &quot;linked to&quot;
   members ||--o{ coverages : &quot;has&quot;
-  users ||--o{ reviewer_patient_relationships : &quot;reviewer treats&quot;
-  members ||--o{ reviewer_patient_relationships : &quot;patient&quot;
   cases ||--|| case_metadata : &quot;1 to 1 (the fact table)&quot;
   case_metadata }o--|| facilities : &quot;dimension&quot;
   case_metadata }o--|| physicians : &quot;dimension&quot;
@@ -307,7 +305,7 @@ The wizard's default date of service is today + 21 days.</p>
 <tr>
 <td>See cases</td>
 <td>Own facility's</td>
-<td>Assigned to them + unassigned they may take (never patients they treat)</td>
+<td>Every unassigned case (Queue), their own, and every other case <strong>read-only</strong></td>
 <td><strong>All</strong></td>
 <td>Own only</td>
 </tr>
@@ -319,9 +317,16 @@ The wizard's default date of service is today + 21 days.</p>
 <td><strong>Never</strong></td>
 </tr>
 <tr>
-<td>Claim / decide</td>
+<td>Claim</td>
 <td></td>
-<td><strong>Yes</strong></td>
+<td><strong>Yes</strong> (any unassigned case)</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Decide</td>
+<td></td>
+<td><strong>Only the assigned reviewer</strong> (others get 403)</td>
 <td></td>
 <td></td>
 </tr>
@@ -423,17 +428,17 @@ The wizard's default date of service is today + 21 days.</p>
 <tr>
 <td>Reviewer</td>
 <td><strong>REVIEWER-1</strong></td>
-<td>No conflicts: can review anything</td>
+<td>Any reviewer: no link to patients, physicians or facilities</td>
 </tr>
 <tr>
 <td>Reviewer</td>
 <td><strong>REVIEWER-2</strong></td>
-<td><strong>Treats MEMBER-1A</strong> (cannot see or decide that patient's cases)</td>
+<td>Same as REVIEWER-1; the "other reviewer" in the view-only and reassign tests</td>
 </tr>
 <tr>
 <td>Reviewer</td>
 <td>REVIEWER-3</td>
-<td>Treats MEMBER-2A</td>
+<td>Same as REVIEWER-1</td>
 </tr>
 <tr>
 <td>Admin</td>
@@ -603,11 +608,11 @@ on the date of service, <strong>and the physician must be part of your facility<
 </tbody>
 </table>
 <h3 id="24-members-patients">2.4 Members (patients)</h3>
-<p>In the app a member appears as <strong>MEMBER 1A</strong> (first name MEMBER, last name 1A); you type the member number without a space (<code>MEMBER1A</code>). Coverage dates are relative to the day you seed; the dates below assume you seeded today (2026-11-25).</p>
+<p>In the app a member appears as <strong>MEMBER 1A</strong> (first name MEMBER, last name 1A); you type the member's MBI (11 characters, no spaces) (<code>1C34A56EH78</code>). Coverage dates are relative to the day you seed; the dates below assume you seeded today (2026-11-25).</p>
 <table>
 <thead>
 <tr>
-<th>Member number</th>
+<th>MBI</th>
 <th>Name</th>
 <th>Date of birth</th>
 <th>Coverage</th>
@@ -617,15 +622,15 @@ on the date of service, <strong>and the physician must be part of your facility<
 </thead>
 <tbody>
 <tr>
-<td><code>MEMBER1A</code></td>
+<td><code>1C34A56EH78</code></td>
 <td>MEMBER 1A</td>
 <td>1948-03-14</td>
 <td>open-ended (started 2 years ago)</td>
 <td>FACILITY-1</td>
-<td>Happy path; <strong>REVIEWER-2 treats this patient</strong></td>
+<td>Happy path</td>
 </tr>
 <tr>
-<td><code>MEMBER1B</code></td>
+<td><code>2K45M67NP89</code></td>
 <td>MEMBER 1B</td>
 <td>1951-09-02</td>
 <td>ends <strong>2027-01-25</strong> (two months out)</td>
@@ -633,7 +638,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Coverage end date (inclusive)</td>
 </tr>
 <tr>
-<td><code>MEMBER1C</code></td>
+<td><code>3T56V78WX90</code></td>
 <td>MEMBER 1C</td>
 <td>1944-11-30</td>
 <td>none</td>
@@ -641,15 +646,15 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Never covered</td>
 </tr>
 <tr>
-<td><code>MEMBER2A</code></td>
+<td><code>4F67G89HJ01</code></td>
 <td>MEMBER 2A</td>
 <td>1953-04-17</td>
 <td>open-ended</td>
 <td>FACILITY-2</td>
-<td>Happy path; <strong>REVIEWER-3 treats this patient</strong></td>
+<td>Happy path</td>
 </tr>
 <tr>
-<td><code>MEMBER2B</code></td>
+<td><code>5Y78A90CD12</code></td>
 <td>MEMBER 2B</td>
 <td>1957-06-21</td>
 <td>ended <strong>2026-08-25</strong> (three months ago)</td>
@@ -657,7 +662,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Coverage expired</td>
 </tr>
 <tr>
-<td><code>MEMBER2C</code></td>
+<td><code>6N89P01QR23</code></td>
 <td>MEMBER 2C</td>
 <td>1949-01-08</td>
 <td>starts <strong>2027-03-25</strong> (four months out)</td>
@@ -666,7 +671,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 </tr>
 </tbody>
 </table>
-<p>Each member is linked to exactly one facility, so FACILITY-1 cannot see MEMBER2A ... MEMBER2C and FACILITY-2 cannot see MEMBER1A ... MEMBER1C.</p>
+<p>Each member is linked to exactly one facility, so FACILITY-1 cannot see 4F67G89HJ01 ... 6N89P01QR23 and FACILITY-2 cannot see 1C34A56EH78 ... 3T56V78WX90.</p>
 <h3 id="25-procedure-codes-and-the-diagnoses-accepted-for-each">2.5 Procedure codes and the diagnoses accepted for each</h3>
 <p>In step 3 you type the <strong>primary CPT/HCPCS first</strong>; the <strong>diagnosis dropdown then lists only the ICD-10 codes accepted for that CPT</strong> (the server enforces the same list).
 The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are the demo reference data (descriptions are this POC's own wording).</p>
@@ -945,7 +950,7 @@ The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are th
 </tr>
 </tbody>
 </table>
-<p>Then, <strong>before section 4</strong>, sign in as <code>admin1</code>, open <strong>PA-1002</strong> and assign it to REVIEWER-1 (A2.5). Leave the other three unassigned (do not assign PA-1000: section 4 uses it while it is unassigned). The reviewer tests depend on this: REVIEWER-2 treats MEMBER-1A so cannot see PA-1000; REVIEWER-3 treats MEMBER-2A so cannot see PA-1001 or PA-1003.</p>
+<p>Then, <strong>before section 4</strong>, sign in as <code>admin1</code>, open <strong>PA-1002</strong> and assign it to REVIEWER-1 (A2.5). Leave the other three unassigned (do not assign PA-1000: section 4 uses it while it is unassigned). The reviewer tests depend on this: Every reviewer sees PA-1000, PA-1001 and PA-1003 in their Queue; PA-1002 is REVIEWER-1's, so REVIEWER-2 and REVIEWER-3 can view it but not decide it.</p>
 <hr />
 <h2 id="3-provider-portal">3. Provider portal</h2>
 <p>Choose <strong>Provider portal</strong>, then the facility <strong>FACILITY-1</strong> (as <strong>FACILITY-1 front desk</strong>). The top bar shows <em>Provider portal</em> and the facility's name; the page header shows its NPI and Medicare parts. Four tabs: <strong>New request</strong> (the wizard), <strong>Cases</strong>, <strong>Physicians</strong> and <strong>Members</strong>.</p>
@@ -1015,7 +1020,7 @@ The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are th
 </table>
 <hr />
 <h3 id="31-step-1-provider-and-facility-eligibility">3.1 Step 1: provider and facility eligibility</h3>
-<p><strong>You see:</strong> a line telling you which Medicare parts your facility is enrolled in, then six fields:
+<p><strong>You see:</strong> a line telling you which Medicare parts your facility is enrolled in, then a <strong>Request type</strong> choice (<em>Initial</em> or <em>Resubmission</em>; section 3.6b) and six fields:
 <em>Facility NPI</em> (pre-filled, editable), <em>Rendering physician NPI</em> (type any NPI; the list suggests your facility's physicians and their parts),
 <em>Medicare part for this case</em> (Part B / Part A), <em>Place of service</em> (choices depend on the part), <em>Planned date of service</em>, and <strong>Check eligibility</strong>.</p>
 <p><strong>Safeguards you can feel in this step</strong></p>
@@ -1083,7 +1088,7 @@ enrollments are not of that part or whose physician is not part of the facility.
 <pre><code class="language-bash">docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -c \
  &quot;select kind, eligible, part_type, date_of_service, place_of_service, result-&gt;&gt;'eligible' as shown_eligible, created_at from eligibility_checks order by created_at desc limit 3&quot;
 </code></pre>
-<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. Default date of service is today + 21 days.</em></p>
+<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. Default date of service is today.</em></p>
 <table>
 <thead>
 <tr>
@@ -1186,8 +1191,8 @@ enrollments are not of that part or whose physician is not part of the facility.
 </tbody>
 </table>
 <h3 id="32-step-2-member-eligibility">3.2 Step 2: member eligibility</h3>
-<p><strong>You see:</strong> <em>Member number, First name, Last name, Date of birth</em>, a hint with demo members, button <strong>Check member</strong>. The date of service is the one from step 1.</p>
-<p><strong>You do:</strong> <code>MEMBER1A</code>, MEMBER, 1A, 1948-03-14 → <strong>Check member</strong>.</p>
+<p><strong>You see:</strong> <em>MBI, First name, Last name, Date of birth</em>, a hint with demo members, button <strong>Check member</strong>. The date of service is the one from step 1.</p>
+<p><strong>You do:</strong> <code>1C34A56EH78</code>, MEMBER, 1A, 1948-03-14 → <strong>Check member</strong>.</p>
 <p><strong>Backend</strong> (<code>POST /v1/provider/eligibility/member</code>): find the member by number <strong>among patients linked to your facility</strong>; require first name, last name and
 date of birth to match; then look for a coverage period containing the date of service (start and end both inclusive).</p>
 <p><strong>Stored:</strong> one <code>eligibility_checks</code> row, <code>kind='member'</code>, <code>member_id</code>, <code>eligible</code>, <code>result</code> (member summary, plan, dates, reasons). The <strong>date of birth is
@@ -1204,7 +1209,7 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 <tr>
 <td>P2.1</td>
 <td>MEMBER 1A's details (above)</td>
-<td>Green <strong>Eligible</strong>: <em>MEMBER 1A · MEMBER1A · DOB 1948-03-14</em>; the plan name, <em>active</em>, and the coverage dates (started two years ago, no end date).</td>
+<td>Green <strong>Eligible</strong>: <em>MEMBER 1A · 1C34A56EH78 · DOB 1948-03-14</em>; the plan name, <em>active</em>, and the coverage dates (started two years ago, no end date).</td>
 </tr>
 <tr>
 <td>P2.2</td>
@@ -1218,22 +1223,22 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 </tr>
 <tr>
 <td>P2.4</td>
-<td><code>MEMBER2A</code>, MEMBER, 2A, 1953-04-17 (FACILITY-2's patient, with the right details)</td>
+<td><code>4F67G89HJ01</code>, MEMBER, 2A, 1953-04-17 (FACILITY-2's patient, with the right details)</td>
 <td><strong>Same message</strong> (not your patient).</td>
 </tr>
 <tr>
 <td>P2.5</td>
-<td><code>MEMBER1C</code>, MEMBER, 1C, 1944-11-30</td>
+<td><code>3T56V78WX90</code>, MEMBER, 1C, 1944-11-30</td>
 <td><em>The member has no active coverage on …</em> (none on file).</td>
 </tr>
 <tr>
 <td>P2.6</td>
-<td>Sign in as <strong>FACILITY-2 front desk</strong>, <code>MEMBER2B</code>, MEMBER, 2B, 1957-06-21</td>
-<td><em>The member has no active coverage on …</em> (his coverage ended three months ago). <code>MEMBER2A</code>, 1953-04-17 is Eligible.</td>
+<td>Sign in as <strong>FACILITY-2 front desk</strong>, <code>5Y78A90CD12</code>, MEMBER, 2B, 1957-06-21</td>
+<td><em>The member has no active coverage on …</em> (his coverage ended three months ago). <code>4F67G89HJ01</code>, 1953-04-17 is Eligible.</td>
 </tr>
 <tr>
 <td>P2.7</td>
-<td>As FACILITY-1: go <strong>Back</strong>, set the date of service to MEMBER-1B's coverage end date (2027-01-25 if you seeded today; the dates are shown after a check), re-check step 1; then <code>MEMBER1B</code>, MEMBER, 1B, 1951-09-02</td>
+<td>As FACILITY-1: go <strong>Back</strong>, set the date of service to MEMBER-1B's coverage end date (2027-01-25 if you seeded today; the dates are shown after a check), re-check step 1; then <code>2K45M67NP89</code>, MEMBER, 1B, 1951-09-02</td>
 <td><strong>Eligible</strong>: the coverage end date is inclusive.</td>
 </tr>
 <tr>
@@ -1243,7 +1248,7 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 </tr>
 <tr>
 <td>P2.9</td>
-<td>FACILITY-2, <code>MEMBER2C</code>, MEMBER, 2C, 1949-01-08, default date</td>
+<td>FACILITY-2, <code>6N89P01QR23</code>, MEMBER, 2C, 1949-01-08, default date</td>
 <td>No active coverage (starts 2027-03-25). With a date of service after the start (e.g. <strong>2027-04-01</strong>) → eligible.</td>
 </tr>
 <tr>
@@ -1268,7 +1273,7 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 * <code>GET /v1/provider/context</code> supplies the requesters.</p>
 <p><strong>Next</strong> is enabled once a primary CPT, a diagnosis from its list and a requester are chosen <strong>and</strong> no duplicate conflict is shown.</p>
 <h3 id="34-step-4-pdf-and-submit-this-is-where-the-case-is-created">3.4 Step 4: PDF and submit (this is where the case is created)</h3>
-<p><strong>You see:</strong> a file chooser (PDF, max 10 MB), <strong>Priority</strong> (standard: review due in 7 days; expedited: 2 days) and an optional <strong>Service end date</strong>, a <strong>Summary</strong> box, <strong>Create case</strong>. The case also records its type (<code>PA</code>), its request type (<code>Initial</code>, or <code>Resubmission</code> when it follows a <em>dismissed</em> case for the same facility, physician and patient, linked back to it) and that it was created via the portal.</p>
+<p><strong>You see:</strong> a file chooser (PDF, max 10 MB), <strong>Priority</strong> (<em>Standard (review due in 3 days)</em> or <em>Expedited (review due in 2 days)</em>) and an optional <strong>Service end date</strong>, a <strong>Summary</strong> box, <strong>Create case</strong>. The case also records its type (<code>PA</code>), its request type (<code>Initial</code>, or <code>Resubmission</code> when it challenges a non-affirmed case by its UTN, linked back to that case; section 3.6b) and that it was created via the portal.</p>
 <p><strong>Backend, in order</strong> when you click <strong>Create case</strong>:</p>
 <pre class="mermaid">sequenceDiagram
   autonumber
@@ -1459,12 +1464,12 @@ $Q &quot;select action, actor_role, to_status, occurred_at from audit_events whe
 <tr>
 <td>P3.19</td>
 <td>Create a case with <strong>Standard</strong> priority, then another with <strong>Expedited</strong></td>
-<td>The Cases list's <em>Priority / due</em> column shows <em>standard</em> due in 7 days and <em>expedited</em> due in 2 days. The details page has a <strong>Case</strong> card: <em>Prior authorization</em>, request type <em>Initial</em>, priority, review due, created via <em>portal</em>.</td>
+<td>The Cases list's <em>Priority / due</em> column shows <em>standard</em> due in 3 days and <em>expedited</em> due in 2 days. The details page has a <strong>Case</strong> card: <em>Prior authorization</em>, request type <em>Initial</em>, priority, review due, created via <em>portal</em>.</td>
 </tr>
 <tr>
 <td>P3.20</td>
 <td>Admin: have a reviewer decide a case as <strong>Dismissal</strong>; then, as the same facility, create a new case for the same physician, patient and CPT</td>
-<td>The new case is a <strong>Resubmission</strong>: its Case card says <em>resubmission of PA-…</em> (an affirmed or non-affirmed case never makes a resubmission; those block new cases instead, see 3.6).</td>
+<td>The new case is a fresh <strong>Initial</strong> case with no link to the dismissed one. Only a non-affirmed case can be challenged, by a <strong>Resubmission</strong> with its UTN (section 3.6b; P7.x).</td>
 </tr>
 <tr>
 <td>P3.21</td>
@@ -1491,7 +1496,7 @@ $Q &quot;select action, actor_role, to_status, occurred_at from audit_events whe
 <h3 id="35-the-cases-tab-your-facilitys-cases-and-the-case-details-page">3.5 The Cases tab: your facility's cases and the case details page</h3>
 <p>The tab opens on a <strong>list</strong> (case, patient, <strong>physician</strong>, procedures, date of service, status, UTN) with a <strong>search box</strong> (case number, patient name or code) and an <strong>All physicians</strong> filter. Click any row: the list is replaced by a <strong>details page</strong> (back link <em>All cases</em>) with
 sections <strong>Request</strong> (facility and NPI, rendering physician and NPI, patient, <strong>created by</strong> and when, requester, <strong>date of service</strong>, <strong>place of service</strong>, Medicare part, diagnosis), <strong>Procedures</strong> (with each decision once the letters are sent), <strong>Review and decision</strong> (status, final decision and UTN,
-<strong>reviewed by</strong>, letters), <strong>Attached document</strong> (the PDF, <strong>Open PDF</strong>), <strong>Timeline</strong> (submitted → decision → letters sent) and the provider letter. Until an admin sends the letters the page shows <em>Ready for review</em> with no outcome, UTN, reviewer or decision step, and searching by a UTN finds nothing.</p>
+<strong>reviewed by</strong>, letters), <strong>Attached document</strong> (the PDF, <strong>Open PDF</strong>), <strong>Timeline</strong> (submitted → every assignment and reassignment, with who it moved from and to → decision → letters sent; providers never see the assignment steps) and the provider letter. Until an admin sends the letters the page shows <em>Ready for review</em> with no outcome, UTN, reviewer or decision step, and searching by a UTN finds nothing.</p>
 <p><em>These tests need the four cases from section 2.6, decided and (where stated) with letters sent: do sections 4 and 5 first, or come back here afterwards.</em></p>
 <table>
 <thead>
@@ -1568,23 +1573,25 @@ units, decision, reason), <strong>Open PDF</strong>, and the <strong>Letter</str
 <hr />
 <h3 id="36-duplicate-and-overlapping-cases-same-facility-physician-member-and-cpt">3.6 Duplicate and overlapping cases (same facility, physician, member and CPT)</h3>
 <p>Two rules stop a provider from submitting the same service twice. Both look for earlier cases with the <strong>same facility, same physician, same member</strong>
-and <strong>at least one CPT/HCPCS code in common</strong> with the new case (so adding a second code to dodge the rule does not work).</p>
+and <strong>at least one CPT/HCPCS code in common</strong> with the new case (so adding a second code to dodge the rule does not work). They apply to a new <strong>Initial</strong> request; a resubmission is covered in section 3.6b.</p>
 <pre class="mermaid">flowchart TD
-  NEW[&quot;New case: facility + physician + member&lt;br/&gt;+ CPT codes + date of service&quot;] --&gt; FIND[&quot;Find earlier cases with the same facility,&lt;br/&gt;physician and member that share a CPT code&lt;br/&gt;(dismissals are ignored)&quot;]
+  NEW[&quot;New Initial case: facility + physician + member&lt;br/&gt;+ CPT codes&quot;] --&gt; FIND[&quot;Find earlier cases with the same facility,&lt;br/&gt;physician and member that share a CPT code&lt;br/&gt;(dismissals are ignored)&quot;]
   FIND --&gt; R{&quot;Status of the earlier case&quot;}
-  R --&gt;|&quot;ready for review&quot;| B1[&quot;REFUSED: DUPLICATE_CASE_IN_REVIEW&lt;br/&gt;whatever the new date of service is&quot;]
-  R --&gt;|&quot;decided: affirm or non-affirm&quot;| W{&quot;New date of service is&lt;br/&gt;from TODAY through the&lt;br/&gt;earlier case's date of service?&quot;}
-  W --&gt;|&quot;yes&quot;| B2[&quot;REFUSED: DATE_COVERED_BY_EXISTING_CASE&lt;br/&gt;fix: choose a date after the earlier date&quot;]
-  W --&gt;|&quot;no, later than that&quot;| OK[&quot;allowed&quot;]
+  R --&gt;|&quot;ready for review&quot;| B1[&quot;REFUSED: DUPLICATE_CASE_IN_REVIEW&lt;br/&gt;whatever its age and whatever the new date of service&quot;]
+  R --&gt;|&quot;decided: affirm or non-affirm&quot;| W{&quot;Is TODAY within 15 days of the day&lt;br/&gt;the earlier case was CREATED?&lt;br/&gt;(creation day through creation day + 15)&quot;}
+  W --&gt;|&quot;yes&quot;| B2[&quot;REFUSED: DUPLICATE_CASE_WITHIN_WINDOW&lt;br/&gt;fix: submit again from day 16&lt;br/&gt;(or file a resubmission if it was non-affirm)&quot;]
+  W --&gt;|&quot;no, day 16 or later&quot;| OK[&quot;allowed&quot;]
   R --&gt;|&quot;no overlapping case&quot;| OK
 </pre>
 <p>Where it is enforced: the wizard warns at <strong>step 3</strong> (<code>POST /v1/provider/cases/precheck</code>, Next disabled); the server refuses again at <strong>create</strong> (the real guarantee), and a database lock per
 facility + physician + member means two simultaneous submissions cannot both slip through (proved by an automated test with real parallel requests).</p>
 <p><strong>Choices worth knowing</strong>
-* <em>Dismissed</em> cases never block: no clinical decision was made and the dismissal letter tells the provider to submit a new request.
+* <em>Dismissed</em> cases never block: no clinical decision was made and the dismissal letter tells the provider to submit a new request. That new case is a fresh Initial case; it is not linked to the dismissed one.
 * A case that is decided but whose letters are <strong>still held</strong> blocks too, but the message calls it <em>ready for review</em> and never reveals the outcome before the admin sends the letters.
-* The window starts <strong>today</strong>, not when the earlier case was created, and ends on the earlier case's <strong>date of service, inclusive</strong>. A decided case whose date of service is already past blocks nothing.</p>
-<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. These tests use the cases from section 2.6; the dates assume PA-1000 was created with the default date of service (2026-12-16).</em></p>
+* The 15 days count from the day the earlier case was <strong>created</strong> (in the facility's own calendar), <strong>not</strong> from any date of service. A case created on 2026-11-25 blocks from 2026-11-25 through 2026-12-10 and a new request is accepted again on 2026-12-11 (day 16). The date of service you type for the new case does not matter.
+* A case that is still <em>ready for review</em> blocks for as long as it stays undecided, however old it is.
+* If the visible outcome is non-affirm, the message tells the provider to file a <strong>resubmission</strong> with the UTN instead (section 3.6b).</p>
+<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. These tests use the cases from section 2.6; they assume the cases were created today, so a decided case blocks through 2026-12-10 and allows a new request from 2026-12-11.</em></p>
 <table>
 <thead>
 <tr>
@@ -1597,7 +1604,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P5.1</td>
 <td>With PA-1000 ready for review (FACILITY-1, PHYSICIAN-1A, MEMBER-1A, <code>64483</code>), start another wizard run for <strong>MEMBER 1A</strong>, same physician, primary <code>64483</code>, <strong>any</strong> date</td>
-<td>At step 3 a red box: <em>Case PA-1000 for the same patient, physician and CPT 64483 is still ready for review (date of service …). A second case cannot be created until it is decided.</em> <strong>Next disabled.</strong> The date does not matter.</td>
+<td>At step 3 a red box: <em>Case PA-1000 for the same patient, physician and CPT 64483 is still ready for review (created 2026-11-25). A second case cannot be created until it is decided.</em> <strong>Next disabled.</strong> The date does not matter.</td>
 </tr>
 <tr>
 <td>P5.2</td>
@@ -1611,18 +1618,18 @@ facility + physician + member means two simultaneous submissions cannot both sli
 </tr>
 <tr>
 <td>P5.4</td>
-<td>After PA-1000 is <strong>affirmed and its letters sent</strong>: MEMBER 1A, PHYSICIAN-1A, primary <code>64483</code>, date <strong>2026-12-10</strong></td>
-<td>Red box: <em>Case PA-1000 (status affirm) already covers CPT 64483 for this patient and physician through 2026-12-16. A new case cannot have a date of service from today (2026-11-25) through 2026-12-16.</em> Fix: <em>Choose a date of service after 2026-12-16.</em> Next disabled.</td>
+<td>After PA-1000 is <strong>affirmed and its letters sent</strong>: MEMBER 1A, PHYSICIAN-1A, primary <code>64483</code>, any date</td>
+<td>Red box: <em>Case PA-1000 (status affirm) was created on 2026-11-25 for the same patient, physician and CPT 64483. A new request is not accepted until 2026-12-11.</em> Fix: <em>Submit again on or after 2026-12-11.</em> Next disabled. Code <code>DUPLICATE_CASE_WITHIN_WINDOW</code>.</td>
 </tr>
 <tr>
 <td>P5.5</td>
-<td>Same, date <strong>2026-11-25</strong> (today) and <strong>2026-12-16</strong> (the earlier date itself)</td>
-<td>Both blocked: the window is inclusive at both ends.</td>
+<td>Same run, try a date of service far in the future (e.g. 2027-06-01) and then a near one</td>
+<td>Blocked both times: the window counts from the day PA-1000 was <strong>created</strong>, not from any date of service.</td>
 </tr>
 <tr>
 <td>P5.6</td>
-<td>Same, date <strong>2026-12-17</strong></td>
-<td><strong>Not blocked</strong> (the day after the covered period).</td>
+<td>Day 16: set the computer's date (the machine running the API) to <strong>2026-12-10</strong>, repeat P5.4; then to <strong>2026-12-11</strong></td>
+<td>2026-12-10 is still blocked (the last blocked day). 2026-12-11 is <strong>allowed</strong>. A hand test cannot move the clock otherwise; the automated test <code>test_after_a_decision_no_new_initial_case_for_15_days_from_its_creation</code> checks days 15 and 16 for both affirm and non-affirm. Restore the date afterwards.</td>
 </tr>
 <tr>
 <td>P5.7</td>
@@ -1641,13 +1648,13 @@ facility + physician + member means two simultaneous submissions cannot both sli
 </tr>
 <tr>
 <td>P5.10</td>
-<td>Admin → Members → add <code>MEMBER1A</code> (MEMBER, 1A, 1948-03-14) to <strong>FACILITY-2</strong> (links the existing patient). Then FACILITY-2 creates a <code>64483</code> case for MEMBER 1A with PHYSICIAN-2A</td>
+<td>Admin → Members → add <code>1C34A56EH78</code> (MEMBER, 1A, 1948-03-14) to <strong>FACILITY-2</strong> (links the existing patient). Then FACILITY-2 creates a <code>64483</code> case for MEMBER 1A with PHYSICIAN-2A</td>
 <td>Not blocked: FACILITY-1's case for the same patient does not block another facility.</td>
 </tr>
 <tr>
 <td>P5.11</td>
 <td>After PA-1002 is <strong>dismissed</strong>: FACILITY-1, PHYSICIAN-1B (part A), MEMBER 1B, primary <code>22514</code>, any date</td>
-<td><strong>Not blocked</strong>: a dismissal never blocks. The new case is a <strong>Resubmission</strong>; its Case card says <em>resubmission of PA-1002</em>.</td>
+<td><strong>Not blocked</strong>: a dismissal never blocks. The new case is a fresh <strong>Initial</strong> case; its Case card does not link to PA-1002.</td>
 </tr>
 <tr>
 <td>P5.12</td>
@@ -1657,12 +1664,107 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P5.13</td>
 <td>In Swagger, try to create the duplicate anyway (skip the UI)</td>
-<td>422 with the same <code>DUPLICATE_CASE_IN_REVIEW</code> / <code>DATE_COVERED_BY_EXISTING_CASE</code> error: the rule is enforced by the server, not just the UI.</td>
+<td>422 with the same <code>DUPLICATE_CASE_IN_REVIEW</code> / <code>DUPLICATE_CASE_WITHIN_WINDOW</code> error: the rule is enforced by the server, not just the UI.</td>
 </tr>
 <tr>
 <td>P5.14</td>
 <td>After the admin and reviewer decide your new case as affirm</td>
-<td>The window rule now applies instead: no new case for those CPTs from today through that case's date of service.</td>
+<td>The window rule now applies instead: no new Initial case for those CPTs from that case's creation day through creation day + 15 days.</td>
+</tr>
+<tr>
+<td>P5.15</td>
+<td>As <strong>FACILITY-2 front desk</strong>, after PA-1001's letters are <strong>sent</strong> (non-affirm), repeat P5.7</td>
+<td>Blocked with <code>DUPLICATE_CASE_WITHIN_WINDOW</code>; this time the message says <em>status non affirm</em> and ends <em>If you disagree with its decision, file a resubmission with its UTN instead.</em></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="36b-resubmission-challenging-a-non-affirm-decision">3.6b Resubmission: challenging a non-affirm decision</h3>
+<p>A provider who disagrees with a <strong>non-affirm</strong> decision creates a new case with request type <strong>Resubmission</strong> and the <strong>UTN</strong> of the non-affirmed case (the UTN is on the letter). The rules:</p>
+<ul>
+<li><strong>Same facility, same physician, same member</strong> as the challenged case.</li>
+<li>The <strong>date of service cannot be before the day after the challenged case was created</strong> (not its date of service). That day is the earliest allowed date and is pre-filled; the provider may choose any later date up to the normal 12 months ahead. A date before it is refused (<code>RESUBMISSION_DATE_OF_SERVICE</code>). The earliest day may already have passed, so the "not in the past" rule is waived for resubmissions.</li>
+<li>The UTN can be used until <strong>15 days after the challenged case was created</strong>, inclusive (setting <code>resubmission_window_days</code>).</li>
+<li>Each UTN can be challenged <strong>once</strong>. If the resubmission is non-affirmed too, the next challenge must use <strong>that resubmission's UTN</strong>; the first UTN is then refused (<code>RESUBMISSION_ALREADY_FILED</code>).</li>
+<li>The UTN only works once the admin has <strong>sent the letters</strong>. An unknown UTN, an unsent one, an affirmed case's UTN and another facility's UTN all give the same answer, <code>RESUBMISSION_UTN_NOT_FOUND</code>, so nothing is revealed.</li>
+<li>The duplicate rule of section 3.6 does not apply to a resubmission (it would otherwise be blocked by the case it challenges).</li>
+<li>The database backs this up: a Resubmission must name its previous case (check constraint) and a case can have only one resubmission (unique index).</li>
+</ul>
+<p>In the wizard, <strong>step 1</strong> starts with <strong>Request type</strong>: <em>Initial</em> or <em>Resubmission</em>. Choosing Resubmission shows a <strong>UTN of the non-affirmed case</strong> box and a <strong>Look up</strong> button. After the lookup the physician NPI is filled in and the date of service is pre-filled with the earliest allowed day (the day after the challenged case was created); the date picker starts at that day and a later date can be chosen. The challenged case number and a <strong>valid until</strong> date are shown, with the challenged case number and a <strong>valid until</strong> date shown. The member is entered again in step 2 and must match. Priority is chosen in step 3 as for any case. The case page shows <em>Request type</em> and, for a resubmission, <em>resubmission of PA-…</em>.</p>
+<p><em>Sign in as <strong>FACILITY-2 front desk</strong>. These tests need PA-1001 decided <strong>non-affirm with its letters sent</strong> (section 2.6; do the admin step A4 for it first). Today = 2026-11-25 and PA-1001 was created today, so the earliest date of service of its resubmission is <strong>2026-11-26</strong> and its UTN works until <strong>2026-12-10</strong>. Copy PA-1001's UTN (<code>UT26…</code>) from its details page.</em></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P7.1</td>
+<td>New request → step 1 → <strong>Request type: Resubmission</strong>, paste PA-1001's UTN → <strong>Look up</strong></td>
+<td>The physician NPI is filled in (PHYSICIAN-2A, <code>2000000218</code>), the date of service is pre-filled with <strong>2026-11-26</strong> (editable; the date picker starts at that day, earlier days cannot be picked), and the box shows <em>PA-1001</em> and <em>valid until 2026-12-10</em>.</td>
+</tr>
+<tr>
+<td>P7.2</td>
+<td>Happy path: <strong>Check eligibility</strong> → step 2: MEMBER 2A (<code>4F67G89HJ01</code>, 1953-04-17) → step 3: <code>64483</code>, <code>M54.16</code>, a requester → step 4: PDF → <strong>Create case</strong></td>
+<td>Created (no duplicate warning at step 3 although PA-1001 has the same physician, member and CPT). The case page shows <em>Request type: Resubmission</em> and <em>resubmission of PA-1001</em>; date of service 2026-11-26.</td>
+</tr>
+<tr>
+<td>P7.3</td>
+<td>Past date of service: set the computer's date to <strong>2026-11-30</strong> (before 2026-12-10) and repeat P7.1-P7.2 with another non-affirmed case, or read the automated test</td>
+<td>Accepted although the earliest day, 2026-11-26, is in the past. Automated: <code>test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed</code>.</td>
+</tr>
+<tr>
+<td>P7.4</td>
+<td>Date before the earliest (Swagger): <code>POST /v1/provider/eligibility/provider</code> with <code>previous_utn</code> = PA-1001's UTN and <code>date_of_service</code> <strong>2026-11-25</strong></td>
+<td>422 <code>RESUBMISSION_DATE_OF_SERVICE</code>: <em>The date of service of a resubmission cannot be before the day after case PA-1001 was created: 2026-11-26.</em> Hint: use 2026-11-26 or a later date.</td>
+</tr>
+<tr>
+<td>P7.4b</td>
+<td>Later date (Swagger or wizard): same call with <code>date_of_service</code> <strong>2026-12-15</strong></td>
+<td>Accepted: the earliest day is only a minimum. The case keeps 2026-12-15 as its date of service.</td>
+</tr>
+<tr>
+<td>P7.5</td>
+<td>Wrong physician: same call, physician <code>2000000234</code> (PHYSICIAN-2C, also approved for Part B)</td>
+<td>422 <code>RESUBMISSION_DETAILS_MISMATCH</code> on <code>physician_npi</code>: <em>must have the same physician as case PA-1001</em>.</td>
+</tr>
+<tr>
+<td>P7.6</td>
+<td>Wrong member: in step 2 of a resubmission enter <strong>MEMBER 2B</strong> (<code>5Y78A90CD12</code>, 1957-06-21)</td>
+<td><code>RESUBMISSION_DETAILS_MISMATCH</code> on <code>member_number</code> (<em>must have the same member as case PA-1001</em>). MEMBER 2B's expired coverage is reported too, in the same list.</td>
+</tr>
+<tr>
+<td>P7.7</td>
+<td>Unknown UTN: Look up <code>UT0000000000</code>; then PA-1003's UTN (affirmed, sent); then a FACILITY-1 UTN (as FACILITY-2); then the UTN of a non-affirmed case whose letters are still held</td>
+<td>Every time the same red message and <code>RESUBMISSION_UTN_NOT_FOUND</code>: nothing tells you whether the case exists, who owns it or what was decided.</td>
+</tr>
+<tr>
+<td>P7.8</td>
+<td>Expired: set the computer's date to <strong>2026-12-10</strong>, Look up PA-1001's UTN (before P7.2 is done, or with another non-affirmed case); then <strong>2026-12-11</strong></td>
+<td>2026-12-10 still works (inclusive). 2026-12-11: <code>RESUBMISSION_WINDOW_CLOSED</code>, <em>could be used until 2026-12-10</em>; a new Initial request is needed. Automated: <code>test_the_utn_expires_15_days_after_the_case_was_created</code>.</td>
+</tr>
+<tr>
+<td>P7.9</td>
+<td>After P7.2, Look up PA-1001's UTN again</td>
+<td><code>RESUBMISSION_ALREADY_FILED</code>: <em>Case PA-1001 was already challenged by resubmission PA-1004 ... use the UTN of PA-1004</em>. (Case numbers shift if you made extra cases.)</td>
+</tr>
+<tr>
+<td>P7.10</td>
+<td>Chain: as admin, have the resubmission (PA-1004) decided <strong>non-affirm</strong> and send its letters. Then as FACILITY-2 Look up <strong>PA-1001's</strong> UTN, then <strong>PA-1004's</strong> UTN</td>
+<td>PA-1001's UTN: <code>RESUBMISSION_ALREADY_FILED</code>. PA-1004's UTN: accepted, with the earliest date of service <strong>the day after PA-1004 was created</strong> and a valid-until date 15 days after PA-1004's creation. Creating it gives a second resubmission (<em>resubmission of PA-1004</em>).</td>
+</tr>
+<tr>
+<td>P7.11</td>
+<td>Request type <strong>Initial</strong> with a UTN, or <strong>Resubmission</strong> with the UTN box empty (Swagger <code>POST /v1/provider/cases</code>)</td>
+<td>422 <code>RESUBMISSION_UTN_REQUIRED</code> in both cases: a resubmission needs a UTN, and a UTN is only accepted together with request type Resubmission.</td>
+</tr>
+<tr>
+<td>P7.12</td>
+<td>Swagger <code>POST /v1/provider/resubmission/lookup</code> <code>{"utn": "&lt;PA-1001's UTN&gt;"}</code></td>
+<td>200 with previous case number, physician, member, <code>earliest_date_of_service</code>, <code>valid_until</code> and <code>problems: []</code>. A UTN that cannot be resubmitted gives 422.</td>
 </tr>
 </tbody>
 </table>
@@ -1714,7 +1816,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <p><strong>Backend:</strong> <code>GET/POST /v1/provider/physicians</code>, <code>POST /v1/provider/physicians/{id}/approve</code>, <code>GET/POST /v1/provider/members</code>. <strong>Stored:</strong> <code>facility_physicians.approval_status</code> (<code>awaiting_facility → awaiting_admin → approved | rejected</code>, plus who requested, who approved
 at the facility, who decided and when, and a rejection reason) with the Medicare details in <code>provider_enrollments</code> (<code>pending</code> until admin approves). For members: <code>members</code>, <code>coverages</code> and <code>facility_patients</code> (<code>approved_by_kind</code> facility or physician,
 <code>approved_by_physician_id</code>, who/when). The database checks that the approving physician belongs to the same facility and that a case can only be inserted for an <em>approved</em> physician. Every step writes a <code>registry_events</code> row (no patient names).</p>
-<p><em>Sign in as <strong>FACILITY-1 front desk</strong>. <strong>Test NPI</strong> / <strong>Test ID</strong> fill in valid-looking identifiers.</em></p>
+<p><em>Sign in as <strong>FACILITY-1 front desk</strong>. <strong>Test NPI</strong> fills in a valid-looking NPI and <strong>Test ID</strong> a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so <code>MEMBER 1D</code> is fine. A member's coverage badge reads <strong>Coverage verified</strong> (coverage in force today at the facility), <strong>Coverage starts <date></strong> (recorded, but not started yet) or <strong>No coverage on file</strong>; it is not an approval step. Facility staff add or complete coverage themselves with <strong>Add coverage</strong> on a member row; admins are not involved (and only see a member once a case exists).</em></p>
 <table>
 <thead>
 <tr>
@@ -1760,9 +1862,14 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 <td><em>The facility (me)</em> plus your facility's <strong>approved</strong> physicians only. A physician who is still waiting for approval, or a physician of another facility, is not offered (and the server refuses them too, with a message under the field).</td>
 </tr>
 <tr>
+<td>P6.7b</td>
+<td>Still on the <strong>Members</strong> tab: find <strong>MEMBER 1C</strong> (no coverage on file). Click <strong>Add coverage</strong>, keep the pre-filled plan and start date (today), click <strong>Record coverage</strong></td>
+<td>The badge changes from <em>No coverage on file</em> to <strong>Coverage verified</strong> and the button disappears. A member who already has coverage has no button. Automated: <code>test_member_coverage.py</code> (coverage that overlaps what is on file is refused with <code>COVERAGE_ALREADY_ON_FILE</code>; another facility's member is 404; admins and reviewers get 403; the change is written to the registry log).</td>
+</tr>
+<tr>
 <td>P6.8</td>
 <td>Add another member with the <strong>same member number</strong></td>
-<td>Red message <em>That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.</em> Nothing about the other member is shown. Try <code>MEMBER2A</code> (another facility's patient) for the same message.</td>
+<td>Red message <em>That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.</em> Nothing about the other member is shown. Try <code>4F67G89HJ01</code> (another facility's patient) for the same message.</td>
 </tr>
 <tr>
 <td>P6.9</td>
@@ -1788,11 +1895,13 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 </table>
 <hr />
 <h2 id="4-reviewer-portal">4. Reviewer portal</h2>
-<p>Sign in as <strong>REVIEWER-1</strong>. Header shows <em>Reviewer portal</em>. Two tabs: <strong>My cases (n)</strong> and <strong>Queue (n)</strong>, a table, and a detail card when you click a row. (The tests below use the four cases from section 2.6, with PA-1002 assigned to REVIEWER-1.)</p>
+<p>Sign in as <strong>REVIEWER-1</strong>. Header shows <em>Reviewer portal</em>. Three tabs: <strong>My cases (n)</strong>, <strong>Queue (n)</strong> and <strong>All cases</strong> (read-only), a table, and a detail card when you click a row. (The tests below use the four cases from section 2.6, with PA-1002 assigned to REVIEWER-1.)</p>
 <pre class="mermaid">flowchart TD
   S[&quot;Sign in as reviewer&quot;] --&gt; TABS{&quot;Tab&quot;}
-  TABS --&gt; Q[&quot;Queue: unassigned cases you may take&lt;br/&gt;(oldest first, never patients you treat)&quot;]
+  TABS --&gt; Q[&quot;Queue: every unassigned, undecided case&lt;br/&gt;(oldest first, same for all reviewers)&quot;]
   TABS --&gt; MY[&quot;My cases: assigned to you&lt;br/&gt;(by you or by an admin)&quot;]
+  TABS --&gt; ALL[&quot;All cases: everyone's cases, read-only&quot;]
+  ALL --&gt;|&quot;not yours&quot;| RO[&quot;Detail only, no decision panel:&lt;br/&gt;Assigned to NAME; only they can decide it&quot;]
   Q --&gt;|&quot;click row&quot;| D1[&quot;Detail: patient, physician, PDF,&lt;br/&gt;clinical note, procedures&quot;]
   MY --&gt;|&quot;click row&quot;| D2[&quot;Detail (same)&quot;]
   D1 --&gt;|&quot;Claim this case&quot;| CL{&quot;Atomic claim&quot;}
@@ -1805,7 +1914,7 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
   DONE --&gt; HOLD[&quot;Detail shows: Letters are on hold until an admin approves sending them&quot;]
 </pre>
 <h3 id="40-filters-and-the-case-details-page">4.0 Filters and the case details page</h3>
-<p>Both lists (<strong>My cases</strong>, <strong>Queue</strong>) have a search box and <strong>All physicians / All facilities</strong> filters (<strong>My cases</strong> also has a status filter). The filter choices only list physicians and facilities that appear on cases <em>you may see</em>: patients you treat never contribute.
+<p>All three lists (<strong>My cases</strong>, <strong>Queue</strong>, <strong>All cases</strong>) have a search box and <strong>All physicians / All facilities</strong> filters (<strong>My cases</strong> and <strong>All cases</strong> also have a status filter). Reviewers have no link to any patient, physician or facility, so every reviewer gets the same filter choices.
 Clicking a case opens the same <strong>details page</strong> as the provider portal plus the clinical note, assignment (who assigned it and when), the decision panel for the reviewer who owns it, and both letters.</p>
 <table>
 <thead>
@@ -1819,7 +1928,7 @@ Clicking a case opens the same <strong>details page</strong> as the provider por
 <tr>
 <td>R0.1</td>
 <td>As <code>reviewer1</code>: <strong>Queue</strong> → <strong>All physicians</strong> → <em>Dr. PHYSICIAN 1A</em></td>
-<td>Only that physician's unassigned cases. As <code>reviewer2</code> (who treats MEMBER-1A) the filter never offers Dr. PHYSICIAN 1A, because that physician appears only on MEMBER-1A's case.</td>
+<td>Only that physician's unassigned cases. <code>reviewer2</code> gets the same result and the same filter choices.</td>
 </tr>
 <tr>
 <td>R0.2</td>
@@ -1829,8 +1938,8 @@ Clicking a case opens the same <strong>details page</strong> as the provider por
 </tbody>
 </table>
 <h3 id="41-lists-and-detail">4.1 Lists and detail</h3>
-<p><strong>Queue</strong> = cases with no reviewer, undecided, whose patient you do not treat. <strong>My cases</strong> = cases assigned to you (including ones you already decided).
-Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code>, <code>GET /v1/reviewer/cases/{id}</code>.</p>
+<p><strong>Queue</strong> = every case with no reviewer and no decision, the same list for every reviewer. <strong>My cases</strong> = cases assigned to you (including ones you already decided). <strong>All cases</strong> = every case of every reviewer, read-only. Only the reviewer a case is assigned to can decide it; everyone else can view it (detail, PDF, letters once decided).
+Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code> (add <code>?scope=all</code> for every case, read-only), <code>GET /v1/reviewer/cases/{id}</code> (works for any case).</p>
 <p><strong>Detail card shows:</strong> patient (name, member number, DOB), facility, physician, requester, diagnosis with description, date, <strong>Medicare part</strong> and place of service, <strong>clinical note</strong>,
 <strong>Open PDF</strong>, procedure table. For decided cases also the decision, any reasons, the letters and whether the admin has sent them.</p>
 <table>
@@ -1850,35 +1959,45 @@ Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code
 <tr>
 <td>R1.2</td>
 <td><strong>REVIEWER-2</strong></td>
-<td><strong>Queue (2)</strong>: PA-1001 and PA-1003. <strong>PA-1000 (MEMBER-1A) is not there</strong> because REVIEWER-2 treats MEMBER-1A, although it is unassigned.</td>
+<td><strong>Queue (3)</strong>: PA-1000, PA-1001, PA-1003, the same as REVIEWER-1. <strong>My cases (0)</strong>. Nothing is hidden because of a patient.</td>
 </tr>
 <tr>
 <td>R1.3</td>
-<td>In Swagger (<code>/docs</code>, Authorize with REVIEWER-2's token from <code>cd backend &amp;&amp; .venv/bin/python -m scripts.mint_token reviewer2</code>) call <code>GET /v1/reviewer/cases/{PA-1000 id}</code> and <code>POST …/claim</code></td>
-<td>Both <strong>404</strong> (the reviewer is never told the case exists).</td>
+<td>In Swagger (<code>/docs</code>, Authorize with REVIEWER-2's token from <code>cd backend &amp;&amp; .venv/bin/python -m scripts.mint_token reviewer2</code>) call <code>GET /v1/reviewer/cases/{PA-1002 id}</code> and then <code>POST …/claim</code></td>
+<td>The GET returns <strong>200</strong> (read-only view of REVIEWER-1's case). The claim is <strong>409 CASE_NOT_AVAILABLE</strong>.</td>
 </tr>
 <tr>
 <td>R1.4</td>
 <td><strong>REVIEWER-3</strong></td>
-<td><strong>Queue (1)</strong>: PA-1000. <strong>PA-1001 and PA-1003 are not there</strong> (REVIEWER-3 treats MEMBER-2A).</td>
+<td><strong>Queue (3)</strong>: PA-1000, PA-1001, PA-1003 again. Every reviewer sees every unassigned case.</td>
 </tr>
 <tr>
 <td>R1.5</td>
 <td>REVIEWER-1 → open PA-1000 → <strong>Open PDF</strong></td>
-<td>The PDF opens (reviewers may read the PDF of cases they can take).</td>
+<td>The PDF opens (any reviewer may read any case's PDF).</td>
 </tr>
 <tr>
 <td>R1.6</td>
 <td>REVIEWER-3 tries to open PA-1002 (assigned to REVIEWER-1, via API)</td>
 <td>404. Assigned work is private to its reviewer (admins excepted).</td>
 </tr>
+<tr>
+<td>R1.6</td>
+<td>REVIEWER-3 → <strong>All cases</strong> → open PA-1002 (assigned to REVIEWER-1)</td>
+<td>The details and PDF open, but there is <strong>no decision panel</strong>; the page says <em>Assigned to REVIEWER-1; you can view it but only they can decide it.</em></td>
+</tr>
+<tr>
+<td>R1.7</td>
+<td>REVIEWER-1 → <strong>All cases</strong> tab</td>
+<td>All four cases of every reviewer, with their status, read-only. Opening PA-1002 shows the decision panel (it is REVIEWER-1's); opening any other case does not. <code>GET /v1/reviewer/cases?scope=all</code> returns the same list, <code>GET /v1/reviewer/cases</code> only your own.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="42-claim">4.2 Claim</h3>
 <p><strong>Click:</strong> <em>Claim this case</em> on an unassigned case. <strong>Backend:</strong> <code>POST /v1/reviewer/cases/{id}/claim</code> runs <strong>one conditional UPDATE</strong>:
-<code>… WHERE assigned_reviewer_id IS NULL AND decision IS NULL AND NOT (reviewer treats this patient)</code>. If two reviewers click at the same instant, the database lets exactly one
+<code>… WHERE assigned_reviewer_id IS NULL AND decision IS NULL</code>. If two reviewers click at the same instant, the database lets exactly one
 row change, so only one wins.</p>
-<p><strong>Stored:</strong> <code>case_metadata.assigned_reviewer_id = you</code>, <code>assigned_by = you</code>, <code>assigned_at = now</code>; <code>audit_events</code> row <code>claimed</code>. Status stays <code>ready_for_review</code>.</p>
+<p><strong>Stored:</strong> <code>case_metadata.assigned_reviewer_id = you</code>, <code>assigned_by = you</code>, <code>assigned_at = now</code>; <code>audit_events</code> row <code>claimed</code>. Status stays <code>ready_for_review</code> in the database; the screens show it as <strong>In review</strong>.</p>
 <table>
 <thead>
 <tr>
@@ -1896,7 +2015,7 @@ row change, so only one wins.</p>
 <tr>
 <td>R2.2</td>
 <td>Open two browser windows (normal + private), REVIEWER-1 in one and REVIEWER-2 in the other, both open PA-1003, click <strong>Claim</strong> one after the other</td>
-<td>The first succeeds. The second shows <strong>This case is no longer in the queue.</strong> (automated test <code>test_two_reviewers_racing…</code> proves it with real simultaneous requests). Whoever won decides PA-1003 later; either may.</td>
+<td>The first succeeds. The second shows <strong>This case is no longer in the queue.</strong> (409 CASE_NOT_AVAILABLE) (automated test <code>test_two_reviewers_racing…</code> proves it with real simultaneous requests). Only whoever won can decide PA-1003 later; the other reviewer can still view it.</td>
 </tr>
 <tr>
 <td>R2.3</td>
@@ -1925,9 +2044,9 @@ row change, so only one wins.</p>
 </pre>
 <p><strong>Backend</strong> (<code>POST /v1/reviewer/cases/{id}/decision</code>), in one transaction:</p>
 <ol>
-<li>Lock the case row. Must be assigned to you; if not assigned at all → <em>Claim this case from the queue (or get it assigned) before deciding it.</em>; if someone else's → 404.</li>
+<li>Lock the case row. Must be assigned to you; if not assigned at all → <em>Claim this case from the queue (or get it assigned) before deciding it.</em>; if it is assigned to <strong>another reviewer</strong> → 403 <code>CASE_ASSIGNED_TO_ANOTHER_REVIEWER</code> (<em>This case is assigned to another reviewer. Only they can decide it; ask an admin to reassign it.</em>). Other reviewers can still view the case, just not decide it.</li>
 <li>Must be undecided; otherwise → <em>This case has already been decided; decisions are final.</em></li>
-<li><strong>Re-check conflict of interest now</strong> (a treating relationship may have been recorded after you claimed): if you treat the patient → 403 <em>You treat this patient…</em></li>
+<li>There is no patient, physician or facility check: being the assigned reviewer is the only requirement.</li>
 <li>Validate the decision shape (below). Any problem → 422 listing <strong>all</strong> of them; nothing is changed.</li>
 <li>Write the line decisions, then <code>case_metadata</code> (decision, reason, decider, time, UTN), then <code>cases.status</code> and <code>cases.utn</code>. A database trigger refuses the <code>cases</code> change unless
    <code>case_metadata</code> already records the same decision and a decider.</li>
@@ -1979,7 +2098,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 <tbody>
 <tr>
 <td>R3.1</td>
-<td>REVIEWER-1: PA-1000 (claim it first) → <strong>Affirm</strong> → <em>Submit final decision</em>. Do the same for PA-1003 (as whoever claimed it in R2.2)</td>
+<td>REVIEWER-1: PA-1000 (claim it first) → <strong>Affirm</strong> → <em>Submit final decision</em>. Do the same for PA-1003 (as the reviewer who won the claim in R2.2)</td>
 <td>Status <strong>Affirm</strong>, UTN shown (<code>UT26…</code>), both lines <strong>Affirm</strong>. Decision panel disappears. Line: <em>Letters are on hold until an admin approves sending them.</em> Both letters shown below, each with a tracking ID (<code>LTR-26…</code>).</td>
 </tr>
 <tr>
@@ -2024,13 +2143,18 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </tr>
 <tr>
 <td>R3.10</td>
-<td>Conflict of interest at decision time (automated test <code>test_conflict_is_rechecked_at_decision_time</code>)</td>
-<td>Insert a <code>reviewer_patient_relationships</code> row for the assigned reviewer, then decide: <strong>403 CONFLICT_OF_INTEREST</strong>.</td>
+<td>REVIEWER-2 (Swagger) calls <code>POST /v1/reviewer/cases/{PA-1002 id}/decision</code> on PA-1002, which is assigned to REVIEWER-1 (automated test <code>test_other_reviewers_can_view_an_assigned_case_but_only_the_owner_decides</code>)</td>
+<td><strong>403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER</strong>; nothing changes. REVIEWER-2 can still open the case read-only.</td>
 </tr>
 <tr>
 <td>R3.11</td>
 <td>Try in SQL: <code>update cases set status='affirm' where status='ready_for_review'</code></td>
 <td>Rejected by the database: <em>case status must match the decision recorded in case_metadata</em>.</td>
+</tr>
+<tr>
+<td>R3.12</td>
+<td>Do this before R3.5. As <code>admin1</code> reassign PA-1002 to REVIEWER-2 (reason required). Then try to decide it as REVIEWER-2 and as REVIEWER-1</td>
+<td>REVIEWER-2 now has it under <strong>My cases</strong> and can decide it. REVIEWER-1 can still view it (<strong>All cases</strong>) but the decision panel is gone and the API returns <strong>403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER</strong>. Reassign it back to REVIEWER-1 afterwards.</td>
 </tr>
 </tbody>
 </table>
@@ -2063,7 +2187,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </tr>
 <tr>
 <td><strong>Members</strong></td>
-<td>Every member across every facility, with coverage, who approved them and their cases (section 6)</td>
+<td>Every member who has a case, across every facility, with coverage, who approved them and their cases (section 6). A member with no case is not shown.</td>
 </tr>
 <tr>
 <td><strong>Support</strong></td>
@@ -2083,7 +2207,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
   DET --&gt; AUD[&quot;Audit trail: when, who, what, details&quot;]
   S --&gt; LF[&quot;Letters &amp; faxes tab:&lt;br/&gt;awaiting approval list + fax deliveries&quot;]
   S --&gt; RG[&quot;Registry tab: facility requests, physician approvals,&lt;br/&gt;facilities, physicians, needs verification, activity&quot;]
-  S --&gt; MB[&quot;Members tab: all members, coverage, cases&quot;]
+  S --&gt; MB[&quot;Members tab: members with a case, coverage, cases&quot;]
   S --&gt; SUP[&quot;Support tab: find by tracking id, rejections,&lt;br/&gt;failed eligibility checks&quot;]
 </pre>
 <h3 id="51-overview-counters-and-reviewer-workload">5.1 Overview: counters and reviewer workload</h3>
@@ -2119,7 +2243,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </tr>
 <tr>
 <td><strong>Open</strong></td>
-<td>Still <em>ready for review</em>, but a reviewer has it (assigned by you, or claimed from the queue).</td>
+<td>Shown as <strong>In review</strong>: a reviewer has it (assigned by you, or claimed from the queue) and has not decided it yet.</td>
 </tr>
 <tr>
 <td><strong>Affirmed</strong> · <strong>Non-affirmed</strong> · <strong>Dismissed</strong></td>
@@ -2226,7 +2350,7 @@ Clicking a case replaces the list with the <strong>details page</strong>: everyt
 <h3 id="53-case-detail-and-assignment">5.3 Case detail and assignment</h3>
 <p><strong>Detail shows:</strong> submitted by, physician, requester, patient, diagnosis, service date, assigned reviewer, <strong>Open PDF</strong>, procedure table (with decisions and reasons), then (if decided) the letter panel, both letters and the audit trail.</p>
 <p><strong>Assign / Reassign</strong> (undecided cases only): choose a reviewer (each shows their open count), type a <strong>reason</strong>, click the button. Backend <code>POST /v1/admin/cases/{id}/assign</code>: lock the case; reject if decided;
-reviewer must be an active reviewer; reject if already theirs; <strong>reject if that reviewer treats the patient</strong>; update <code>case_metadata.assigned_reviewer_id/assigned_by/assigned_at</code>; audit <code>assigned</code>
+reviewer must be an active reviewer; reject if already theirs (any other active reviewer is allowed, with no patient check); update <code>case_metadata.assigned_reviewer_id/assigned_by/assigned_at</code>; audit <code>assigned</code>
 (first time) or <code>reassigned</code> (with from/to reviewer and your reason).</p>
 <table>
 <thead>
@@ -2249,8 +2373,8 @@ reviewer must be an active reviewer; reject if already theirs; <strong>reject if
 </tr>
 <tr>
 <td>A3.3</td>
-<td>PA-1000 → assign to <strong>REVIEWER-2</strong></td>
-<td>Red: <em>This reviewer treats the patient and may not review the case.</em> (conflict of interest)</td>
+<td>PA-1002 → <strong>Reassign</strong> to <strong>REVIEWER-2</strong> with a reason</td>
+<td>Allowed: any active reviewer can be assigned any case. REVIEWER-1 can still view PA-1002 but can no longer decide it; REVIEWER-2 now can (see R3.12). Reassign back to REVIEWER-1 afterwards.</td>
 </tr>
 <tr>
 <td>A3.4</td>
@@ -2358,6 +2482,7 @@ reviewer must be an active reviewer; reject if already theirs; <strong>reject if
 <h3 id="55-audit-trail-bottom-of-the-case-detail">5.5 Audit trail (bottom of the case detail)</h3>
 <p>Every state change writes one row: <strong>when, who (name and role), what, details</strong>. Backend: <code>GET /v1/admin/cases/{id}/audit-trail</code>. The table is <strong>append-only</strong>: the database blocks update,
 delete and truncate.</p>
+<p>The <strong>What</strong> column shows the action and the status change: <code>claimed</code> and <code>assigned</code> read <em>Ready for review → In review</em>, <code>reassigned</code> reads <em>In review → In review</em>, and a decision reads <em>Ready for review → Affirm</em> (or Non-affirm, Dismissal).</p>
 <table>
 <thead>
 <tr>
@@ -2519,7 +2644,7 @@ Backend: <code>GET /v1/admin/deliveries</code>, <code>POST /v1/admin/deliveries/
 </tr>
 <tr>
 <td><strong>Needs verification</strong></td>
-<td>Approved physicians / facilities with no approved enrollment in force and members with no coverage in force (for example the seeded PHYSICIAN-1C and MEMBER-1C). <strong>Record enrollment / Record coverage</strong>.</td>
+<td>Approved physicians / facilities with no approved enrollment in force and members who have a case but no coverage in force (for example the seeded PHYSICIAN-1C). <strong>Record enrollment / Record coverage</strong>. A member with no case is never listed.</td>
 </tr>
 <tr>
 <td><strong>Activity</strong></td>
@@ -2557,7 +2682,7 @@ Admin cannot approve before the facility has (the server answers <code>INVALID_A
 <tr>
 <td>A9.4</td>
 <td><strong>Needs verification</strong></td>
-<td>Seeded PHYSICIAN-1C (enrollment pending), PHYSICIAN-2B (expired), MEMBER-1C (no coverage), MEMBER-2B (expired) and MEMBER-2C (coverage in the future), each with a <strong>Record enrollment / Record coverage</strong> button. A physician still moving through approval is <strong>not</strong> listed here. <em>Ingrid Solberg (added with coverage by staff) is not listed either.</em></td>
+<td>Seeded PHYSICIAN-1C (enrollment pending) and PHYSICIAN-2B (expired), each with a <strong>Record enrollment</strong> button. A physician still moving through approval is <strong>not</strong> listed here. Members are not listed either unless they have a case: MEMBER-1C, MEMBER-2B and MEMBER-2C have none.</td>
 </tr>
 <tr>
 <td>A9.5</td>
@@ -2586,7 +2711,7 @@ Admin cannot approve before the facility has (the server answers <code>INVALID_A
 </tr>
 <tr>
 <td>A9.10</td>
-<td><strong>Members tab</strong> → <em>Add a member</em>: <code>MEMBER1A</code>, MEMBER, 1A, <code>1948-03-14</code> to <strong>FACILITY-2</strong></td>
+<td><strong>Members tab</strong> → <em>Add a member</em>: <code>1C34A56EH78</code>, MEMBER, 1A, <code>1948-03-14</code> to <strong>FACILITY-2</strong></td>
 <td>200: linked, not duplicated. With date of birth <code>1948-03-15</code> it is refused: <em>exists but the name or date of birth does not match our record</em>.</td>
 </tr>
 <tr>
@@ -2617,15 +2742,15 @@ Admin cannot approve before the facility has (the server answers <code>INVALID_A
 <tr>
 <td>A10.4</td>
 <td><strong>Facilities</strong> → click <strong>FACILITY-1</strong> (before adding anyone to it)</td>
-<td>A detail card: 3 physicians (PHYSICIAN-1A <em>Part A and Part B</em>, 1B <em>Part A</em>, 1C <em>Awaiting verification</em>) and 3 members with coverage and <strong>Approved by</strong>. Click <strong>FACILITY-2</strong> instead: only its people. Admin is the only role that can read this (facility staff get <strong>403</strong> from <code>GET /v1/admin/facilities/{id}</code>).</td>
+<td>A detail card: 3 physicians (PHYSICIAN-1A <em>Part A and Part B</em>, 1B <em>Part A</em>, 1C <em>Awaiting verification</em>) and no members yet (a member shows here only once they have a case at this facility). Click <strong>FACILITY-2</strong> instead: only its people. Admin is the only role that can read this (facility staff get <strong>403</strong> from <code>GET /v1/admin/facilities/{id}</code>).</td>
 </tr>
 </tbody>
 </table>
 <hr />
 <h2 id="6-members-inside-the-admin-portal">6. Members (inside the admin portal)</h2>
-<p>There is <strong>no separate member portal</strong>. Admins hold the cumulative picture, so the member details live in the admin portal: <strong>Admin → Members</strong>.</p>
+<p>There is <strong>no separate member portal</strong>. Admins hold the cumulative picture, so the member details live in the admin portal: <strong>Admin → Members</strong>. <strong>Admins only see a member once a case exists for them.</strong> A member a facility adds, or runs an eligibility check on, stays known to that facility alone until a case is created.</p>
 <pre class="mermaid">flowchart TD
-  M[&quot;Admin: Members tab&quot;] --&gt; L[&quot;All members, every facility&lt;br/&gt;search by name or member number&quot;]
+  M[&quot;Admin: Members tab&quot;] --&gt; L[&quot;Members who have a case, every facility&lt;br/&gt;search by name or MBI&quot;]
   L --&gt;|&quot;click a row&quot;| D[&quot;Member detail&quot;]
   D --&gt; C[&quot;Coverage periods&quot;]
   D --&gt; F[&quot;Facilities that have this member&lt;br/&gt;+ who approved them (facility or physician) + when&quot;]
@@ -2646,8 +2771,13 @@ so a member-facing app could be added later without server changes; only the UI 
 <tbody>
 <tr>
 <td>M1</td>
-<td><strong>Admin → Members</strong></td>
-<td><em>All members, across every facility</em>: MEMBER 1A ... MEMBER 2C (plus any you added), each with their facility and coverage badge. Search <code>2c</code> narrows it to MEMBER 2C.</td>
+<td><strong>Admin → Members</strong> (right after <code>make seed</code>, before any case exists)</td>
+<td>An empty list: the demo members have no case yet, so admins are not shown any of them.</td>
+</tr>
+<tr>
+<td>M1b</td>
+<td>After the cases in section 2.6 exist, open <strong>Admin → Members</strong> again</td>
+<td>Only members who have a case are listed (for example MEMBER 1A and MEMBER 2A), each with their facility and coverage badge. Search narrows the list.</td>
 </tr>
 <tr>
 <td>M2</td>
@@ -2661,13 +2791,13 @@ so a member-facing app could be added later without server changes; only the UI 
 </tr>
 <tr>
 <td>M4</td>
-<td>Click <strong>+ Coverage</strong> on a member without coverage (MEMBER 1C), plan + start date → <strong>Record coverage</strong></td>
-<td>Toast; the badge becomes <strong>Coverage verified</strong>; the member leaves <strong>Registry → Needs verification</strong>.</td>
+<td>Search for <strong>MEMBER 1C</strong> (no coverage, so no case can exist)</td>
+<td>Not listed, and <strong>Registry → Needs verification</strong> does not list them either: admins only see a member who has a case. FACILITY-1's own Members tab still shows MEMBER 1C.</td>
 </tr>
 <tr>
 <td>M5</td>
 <td><strong>Add a member</strong> (right-hand form): facility <strong>FACILITY-2</strong>, <strong>Test ID</strong>, a name and date of birth, <em>Also record verified coverage</em> ticked</td>
-<td>Created; the member appears in the list with <code>FACILITY-2</code> under Facilities. Entering an existing number with the <strong>same name and DOB</strong> links instead (200); a different DOB is refused.</td>
+<td>Created (201), but the member is <strong>not</strong> in the admin list yet: it appears only once a case exists for them. Entering an existing MBI with the <strong>same name and DOB</strong> links instead (200); a different DOB is refused.</td>
 </tr>
 <tr>
 <td>M6</td>
@@ -2729,7 +2859,7 @@ so a member-facing app could be added later without server changes; only the UI 
 <p>Letter wording (generated text; the names below are the demo cast, the wording is the real template). Provider letter for a non-affirm, such as PA-1001:</p>
 <pre><code>Letter tracking ID: LTR-26XXXXXXXX
 To: REQUESTER-2A, FACILITY-2
-Re: Prior authorization case PA-1001 for MEMBER 2A (member MEMBER2A)
+Re: Prior authorization case PA-1001 for MEMBER 2A (member 4F67G89HJ01)
 Rendering physician: Dr. PHYSICIAN 2A    Date of service: &lt;the date you chose&gt;
 Your prior authorization request has been NON-AFFIRMED.
 Unique Tracking Number (UTN): UT26XXXXXXXXXX
@@ -2781,7 +2911,7 @@ Decision by procedure:
 </tr>
 <tr>
 <td><strong>No duplicate or overlapping cases</strong></td>
-<td>Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision refused from today through its date of service; dismissals never block; a per-combination database lock makes it race-proof</td>
+<td>Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision (affirm or non-affirm) refused for 15 days counted from the day it was created (day 16 is allowed); dismissals never block; a per-combination database lock makes it race-proof</td>
 <td>P5.x; <code>backend/tests/test_concurrency.py</code></td>
 </tr>
 <tr>
@@ -2838,7 +2968,7 @@ Decision by procedure:
 <ul>
 <li>&#9744; <strong>P4.9-P4.11</strong> Provider list filtered by physician; full details page; held case reveals nothing</li>
 <li>&#9744; <strong>R0.1-R0.2</strong> Reviewer filters and details page</li>
-<li>&#9744; <strong>P3.19-P3.24</strong> Extended fields: priority + SLA, resubmission link, end date, unit limit, modifier, internal-only review fields</li>
+<li>&#9744; <strong>P3.19-P3.24</strong> Extended fields: priority + SLA (standard 3 days, expedited 2), request type, end date, unit limit, modifier, internal-only review fields</li>
 <li>&#9744; <strong>A2.1-A2.2</strong> Admin folders and counts (Unassigned, Open, Affirmed, Non-affirmed, Dismissed, All)</li>
 <li>&#9744; <strong>A2.3-A2.4</strong> Search by case ID and filter by CPT code</li>
 <li>&#9744; <strong>A2.5-A2.7</strong> Cases move between folders; letters-awaiting filter</li>
@@ -2876,26 +3006,33 @@ Decision by procedure:
 <li>&#9744; <strong>P3.15-P3.16</strong> A diagnosis that no longer fits is cleared; unknown / not-required CPT offers none</li>
 <li>&#9744; <strong>P3.17-P3.18</strong> Server refuses an unpaired diagnosis; only the primary CPT decides</li>
 <li>&#9744; <strong>P5.1-P5.3</strong> Same patient + physician + CPT while a case is ready for review: refused whatever the date; any shared CPT counts</li>
-<li>&#9744; <strong>P5.4-P5.6</strong> After a decision: refused from today through that case's date of service (inclusive), allowed the day after</li>
+<li>&#9744; <strong>P5.4-P5.6</strong> After a decision: refused from the earlier case's creation day through creation day + 15 (whatever the new date of service), allowed again on day 16</li>
 <li>&#9744; <strong>P5.7</strong> A decided case with held letters blocks but does not reveal its outcome</li>
 <li>&#9744; <strong>P5.8-P5.10</strong> Different member / different physician / different facility are not blocked</li>
-<li>&#9744; <strong>P5.11</strong> A dismissed case does not block (and the new case is a resubmission)</li>
-<li>&#9744; <strong>P5.12-P5.14</strong> Precheck endpoint, server enforcement without the UI, the window after your own decision</li>
+<li>&#9744; <strong>P5.11</strong> A dismissed case does not block (the new case is a fresh Initial case)</li>
+<li>&#9744; <strong>P5.12-P5.15</strong> Precheck endpoint, server enforcement without the UI, the window after your own decision, a visible non-affirm points to the resubmission route</li>
+<li>&#9744; <strong>P7.1-P7.2</strong> Resubmission happy path: UTN lookup fills physician and a pre-filled, editable date of service (earliest: the day after the challenged case was created; a later date can be chosen); the case shows <em>resubmission of PA-…</em></li>
+<li>&#9744; <strong>P7.3</strong> A resubmission may have a date of service in the past</li>
+<li>&#9744; <strong>P7.4-P7.6</strong> Wrong date of service, physician or member refused with a specific code</li>
+<li>&#9744; <strong>P7.7</strong> Unknown, unsent, affirmed or another facility's UTN all give the same "not found"</li>
+<li>&#9744; <strong>P7.8</strong> UTN usable through 15 days after the challenged case was created, refused from day 16</li>
+<li>&#9744; <strong>P7.9-P7.10</strong> One challenge per UTN; a second challenge uses the first resubmission's UTN</li>
+<li>&#9744; <strong>P7.11-P7.12</strong> Request type and UTN must agree; lookup endpoint</li>
 <li>
 <p>&#9744; <strong>P4.1-P4.6</strong> Cases list, detail, held vs released view, letter + PDF download, facility-level sharing, isolation between facilities</p>
 </li>
 <li>
 <p>&#9744; <strong>P6.1-P6.5</strong> Physician request: Part A/B details, facility approval, admin approval, then usable in the wizard</p>
 </li>
-<li>&#9744; <strong>P6.6-P6.7</strong> Member added with coverage, approved by the facility or a physician, usable at once (no admin)</li>
+<li>&#9744; <strong>P6.6-P6.7b</strong> Member added with coverage, approved by the facility or a physician, usable at once (no admin)</li>
 <li>&#9744; <strong>P6.8-P6.10</strong> Duplicates refused without leaking; field-level validation</li>
 <li>&#9744; <strong>P6.11-P6.12</strong> Own facility only; members and reviewers cannot add or approve anyone</li>
 </ul>
 <h3 id="reviewer-portal">Reviewer portal</h3>
 <ul>
 <li>&#9744; <strong>R1.1</strong> REVIEWER-1: Queue 3, My cases 1</li>
-<li>&#9744; <strong>R1.2-R1.3</strong> REVIEWER-2 never sees MEMBER-1A's case (UI and API 404)</li>
-<li>&#9744; <strong>R1.4-R1.6</strong> REVIEWER-3's lists; PDF opens; others' work is private</li>
+<li>&#9744; <strong>R1.2-R1.4</strong> Every reviewer sees every unassigned case; another reviewer's case is viewable (200) but not claimable (409)</li>
+<li>&#9744; <strong>R1.5-R1.7</strong> PDF opens; All cases tab is read-only; decision panel only for the assigned reviewer</li>
 <li>&#9744; <strong>R2.1</strong> Claim moves a case to My cases</li>
 <li>&#9744; <strong>R2.2</strong> Two reviewers race: exactly one wins</li>
 <li>&#9744; <strong>R2.3-R2.4</strong> Re-claim is a no-op; audit row written</li>
@@ -2903,13 +3040,14 @@ Decision by procedure:
 <li>&#9744; <strong>R3.2-R3.4</strong> Non-affirm validations and success; reasons on provider letter only</li>
 <li>&#9744; <strong>R3.5-R3.6</strong> Dismissal validations and success; no UTN</li>
 <li>&#9744; <strong>R3.7-R3.8</strong> Final decisions; must claim first</li>
-<li>&#9744; <strong>R3.9-R3.11</strong> Audit row, conflict re-check at decision time, DB refuses forged status</li>
+<li>&#9744; <strong>R3.9-R3.11</strong> Audit row, other reviewer's decision attempt refused (403), DB refuses forged status</li>
+<li>&#9744; <strong>R3.12</strong> Admin reassignment flips who can decide</li>
 </ul>
 <h3 id="admin-portal">Admin portal</h3>
 <ul>
 <li>&#9744; <strong>A1.1</strong> Workload numbers</li>
 <li>&#9744; <strong>A2.1-A2.7</strong> Table, filters, search, UTN search, Submitted by</li>
-<li>&#9744; <strong>A3.1-A3.6</strong> Assign, reassign, conflict refused, same reviewer refused, reason required, decided cases not reassignable</li>
+<li>&#9744; <strong>A3.1-A3.6</strong> Assign, reassign to any reviewer, same reviewer refused, reason required, decided cases not reassignable</li>
 <li>&#9744; <strong>A4.1-A4.2</strong> Held panel; provider and member see nothing yet</li>
 <li>&#9744; <strong>A4.3-A4.7</strong> Send letters; fax queued then sent; provider and member now see outcome; fax PDF on disk; audit row</li>
 <li>&#9744; <strong>A4.8-A4.10</strong> No second release; no release before decision; reviewer cannot release</li>
@@ -2930,7 +3068,7 @@ Decision by procedure:
 </ul>
 <h3 id="members-admin">Members (admin)</h3>
 <ul>
-<li>&#9744; <strong>M1-M3</strong> All members with coverage, approvers and cases</li>
+<li>&#9744; <strong>M1-M5</strong> Members with a case only: coverage, approvers and cases; none shown before a case exists</li>
 <li>&#9744; <strong>M4-M5</strong> Record coverage; add or link a member at any facility</li>
 <li>&#9744; <strong>M6</strong> Facilities never see other facilities' members</li>
 </ul>
@@ -3013,12 +3151,6 @@ Decision by procedure:
 <td>seed</td>
 </tr>
 <tr>
-<td><code>reviewer_patient_relationships</code></td>
-<td>link</td>
-<td>Reviewer treats patient, so <strong>may not review</strong></td>
-<td>seed</td>
-</tr>
-<tr>
 <td><code>procedure_codes</code></td>
 <td>dimension</td>
 <td>CPT/HCPCS: description, requires prior auth?, <strong>own unit limit and LCD guideline id</strong> (where known)</td>
@@ -3051,14 +3183,20 @@ Decision by procedure:
 <tr>
 <td><strong><code>cases</code></strong></td>
 <td><strong>fact (thin)</strong></td>
-<td>Unique id, <strong>case number, case name, status, UTN</strong>, plus the extended case fields: <strong>case type, request type (Initial / Resubmission, linked to the dismissed case), priority, due date (SLA), claim id, created via, service end date</strong></td>
+<td>Unique id, <strong>case number, case name, status, UTN</strong>, plus the extended case fields: <strong>case type, request type (Initial / Resubmission, a resubmission linked to the non-affirmed case it challenges), priority, due date (SLA: standard 3 days, expedited 2, low 14), claim id, created via, service end date</strong></td>
 <td>create, decision</td>
 </tr>
 <tr>
 <td><strong><code>case_metadata</code></strong></td>
 <td><strong>fact</strong></td>
-<td><strong>One FK to every dimension</strong>, <strong>Medicare part</strong>, evidence, assignment, decision, UTN, who/when, plus the extended metadata fields: <strong>place-of-service code (generated), in-review time, updated at / by, version</strong></td>
+<td><strong>One FK to every dimension</strong> plus the <strong>readable values behind them, stored on the row</strong> (case number, facility and physician NPI and name, their Medicare IDs, member MBI and name, requester, who submitted it, the PDF's file name; filled in by the database on insert and immutable), <strong>Medicare part</strong>, evidence, assignment, decision, UTN, who/when, plus the extended metadata fields: <strong>place-of-service code (generated), in-review time, updated at / by, version</strong></td>
 <td>create, claim/assign, decision</td>
+</tr>
+<tr>
+<td><strong><code>case_overview</code></strong></td>
+<td><strong>view (read-only)</strong></td>
+<td>One readable row per case for anyone looking at the database directly: case number, status, request type, the case it challenges, priority, UTN, submission ID, facility and physician NPI and name, the member's MBI and name, diagnosis, Medicare part, place and date of service, requester, who submitted it, the PDF name, assigned reviewer, decided by, decision and the key timestamps. <code>SELECT * FROM case_overview;</code></td>
+<td></td>
 </tr>
 <tr>
 <td><code>case_procedures</code></td>
@@ -3165,8 +3303,13 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td></td>
+<td><code>POST /v1/provider/resubmission/lookup</code> (body: <code>utn</code>)</td>
+<td>Resubmission: previous case number, physician, member, <code>earliest_date_of_service</code>, <code>valid_until</code>, <code>problems</code> (422 if the UTN cannot be resubmitted)</td>
+</tr>
+<tr>
+<td></td>
 <td><code>POST /v1/provider/eligibility/provider</code></td>
-<td>Step 1 (body: <code>facility_npi</code>, <code>physician_npi</code>, <strong><code>part_type</code> A/B</strong>, <code>place_of_service</code>, <code>date_of_service</code>)</td>
+<td>Step 1 (body: <code>facility_npi</code>, <code>physician_npi</code>, <strong><code>part_type</code> A/B</strong>, <code>place_of_service</code>, <code>date_of_service</code>, optional <code>previous_utn</code> for a resubmission)</td>
 </tr>
 <tr>
 <td></td>
@@ -3181,7 +3324,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td></td>
 <td><code>POST /v1/provider/cases</code></td>
-<td>Create the case (<code>Idempotency-Key</code> header supported)</td>
+<td>Create the case (<code>Idempotency-Key</code> header supported; <code>request_type</code> <code>Initial</code> (default) or <code>Resubmission</code> with <code>previous_utn</code>)</td>
 </tr>
 <tr>
 <td></td>
@@ -3190,7 +3333,7 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td>Reviewer</td>
-<td><code>GET /v1/reviewer/queue</code> · <code>/cases</code> · <code>/cases/{id}</code></td>
+<td><code>GET /v1/reviewer/queue</code> · <code>/cases</code> (<code>?scope=all</code> for every case, read-only) · <code>/cases/{id}</code> (any case)</td>
 <td>Lists and detail</td>
 </tr>
 <tr>
@@ -3278,7 +3421,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <p>Error codes and their fixes appear in the red error boxes in the UI and in every error response (<code>code</code>, <code>message</code>, <code>fix</code>, <code>tracking_id</code>).</p>
 <hr />
 <h2 id="12-automated-tests-reset-and-troubleshooting">12. Automated tests, reset and troubleshooting</h2>
-<p><code>make test</code> runs <strong>380 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
+<p><code>make test</code> runs <strong>397 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
 <table>
 <thead>
 <tr>
@@ -3306,7 +3449,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><code>test_review.py</code></td>
 <td>19</td>
-<td>Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, conflict rules, audit, workload</td>
+<td>Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, view-only access for other reviewers, only the assigned reviewer decides, audit, workload</td>
 </tr>
 <tr>
 <td><code>test_release.py</code></td>
@@ -3331,17 +3474,22 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><code>test_diagnosis_and_duplicates.py</code></td>
 <td>25</td>
-<td>Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, decided-case date window, dismissals, held letters not leaked, precheck</td>
+<td>Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, the 15-day window from the creation day after a decision, dismissals, held letters not leaked, precheck</td>
 </tr>
 <tr>
 <td><code>test_case_fields.py</code></td>
 <td>23</td>
-<td>Extended fields: priority and SLA due date, resubmission linking, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields</td>
+<td>Extended fields: priority and SLA due date, a case after a dismissal is a fresh Initial case, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields</td>
+</tr>
+<tr>
+<td><code>test_resubmission.py</code></td>
+<td>11</td>
+<td>Challenging a non-affirm by its UTN: day-after date of service (also in the past), 15-day UTN window, one challenge per UTN, chain through the resubmission's own UTN, same physician and member, unknown / unsent / affirmed / foreign UTNs all "not found", the lookup endpoint</td>
 </tr>
 <tr>
 <td><code>test_case_details.py</code></td>
 <td>13</td>
-<td>Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, filter options never include patients a reviewer treats, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release)</td>
+<td>Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release)</td>
 </tr>
 <tr>
 <td><code>test_auth.py</code></td>
@@ -3454,7 +3602,15 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td><strong>UTN</strong></td>
-<td>Unique Tracking Number issued for an affirm or non-affirm decision</td>
+<td>Unique Tracking Number issued for an affirm or non-affirm decision. The UTN of a non-affirmed case is what a provider quotes to resubmit</td>
+</tr>
+<tr>
+<td><strong>Resubmission</strong></td>
+<td>A new case of request type Resubmission that challenges a non-affirm decision by its UTN: same facility, physician and member; date of service no earlier than the day after the challenged case was created (later dates allowed); allowed until 15 days after that day; one challenge per UTN (a further challenge uses the resubmission's own UTN)</td>
+</tr>
+<tr>
+<td><strong>Review due date (SLA)</strong></td>
+<td>The date a review is due, set from the priority when the case is created: standard 3 days, expedited 2 days (low 14, not offered in the wizard)</td>
 </tr>
 <tr>
 <td><strong>Dimension / fact table</strong></td>
@@ -3483,10 +3639,6 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><strong>Idempotency key</strong></td>
 <td>A client-chosen id that makes a retried request safe</td>
-</tr>
-<tr>
-<td><strong>Conflict of interest</strong></td>
-<td>A reviewer who treats the patient may never review that patient's case</td>
 </tr>
 <tr>
 <td><strong>PHI</strong></td>

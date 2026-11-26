@@ -190,14 +190,6 @@ class FacilityPatient(Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class ReviewerPatientRelationship(Base):
-    """Reviewer treats this patient => reviewer may never review this patient's cases."""
-
-    __tablename__ = "reviewer_patient_relationships"
-    reviewer_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("users.id"), primary_key=True)
-    member_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("members.id"), primary_key=True)
-
-
 # ----------------------------------------------------------------------------- dimensions: codes
 class ProcedureCode(Base):
     __tablename__ = "procedure_codes"

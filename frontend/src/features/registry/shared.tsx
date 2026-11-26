@@ -4,7 +4,7 @@ import { Sparkles } from "lucide-react";
 
 import { type MemberReg, type PhysicianReg } from "../../api/types";
 import { Field } from "../../components/ui";
-import { MEMBER_NUMBER_ALPHABET } from "../../constants";
+import { MBI_LETTERS } from "../../constants";
 
 // ---------------------------------------------------------------- demo helpers: valid-looking identifiers
 export const luhnOk = (d: string) => {
@@ -27,11 +27,26 @@ export const suggestNpi = (lead: "1" | "2") => {
   return stem + "0";
 };
 
-export const suggestMemberNumber = () =>
-  Array.from(
-    { length: 11 },
-    () => MEMBER_NUMBER_ALPHABET[Math.floor(Math.random() * MEMBER_NUMBER_ALPHABET.length)],
-  ).join("");
+/** A made-up but correctly shaped MBI: digit 1-9, letter, letter/digit, digit, letter, letter/digit, digit, letter, letter, digit, digit. */
+export const suggestMemberNumber = () => {
+  const pick = (chars: string) => chars[Math.floor(Math.random() * chars.length)];
+  const digit = () => pick("0123456789");
+  const letter = () => pick(MBI_LETTERS);
+  const either = () => (Math.random() < 0.5 ? digit() : letter());
+  return (
+    pick("123456789") +
+    letter() +
+    either() +
+    digit() +
+    letter() +
+    either() +
+    digit() +
+    letter() +
+    letter() +
+    digit() +
+    digit()
+  );
+};
 
 export function NpiField({
   value,
@@ -85,8 +100,14 @@ export const CoverageBadge = ({ m }: { m: MemberReg }) =>
     <span className="badge ok" title={m.plan_name ?? ""}>
       Coverage verified
     </span>
+  ) : m.coverage_starts ? (
+    <span className="badge info" title="Coverage is on file but has not started yet">
+      Coverage starts {m.coverage_starts}
+    </span>
   ) : (
-    <span className="badge warn">Awaiting verification</span>
+    <span className="badge warn" title="No coverage has been recorded for this member">
+      No coverage on file
+    </span>
   );
 
 // ================================================================= provider portal: your members and physicians

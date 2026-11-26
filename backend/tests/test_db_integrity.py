@@ -125,3 +125,48 @@ def test_every_decided_case_has_a_decided_audit_row_naming_the_decider(db, decid
         )
     ).all()
     assert len(rows) == 1 and rows[0].decided_by == rows[0].actor_user_id
+
+
+# ============================================================================ readable values stored on the case
+def test_case_metadata_stores_the_readable_values_not_only_the_ids(client, auth, db):
+    from tests.helpers import FACILITY_NPI, PHYSICIAN_NPI
+
+    case = created(client, auth)
+    row = (
+        db.execute(
+            text(
+                "SELECT case_number, facility_npi, facility_name, physician_npi, physician_name, member_number, "
+                "member_name, requester_name, submitted_by_name, document_name, part_type, place_of_service, "
+                "date_of_service::text AS dos, facility_medicare_id, physician_medicare_id "
+                "FROM case_metadata WHERE case_id = :c"
+            ),
+            {"c": case["id"]},
+        )
+        .mappings()
+        .one()
+    )
+    assert row["case_number"] == case["case_number"]
+    assert row["facility_npi"] == FACILITY_NPI["pine_tree"] and row["physician_npi"] == PHYSICIAN_NPI["hartwell"]
+    assert row["facility_name"] == "Pine Tree Regional Medical Center" and row["physician_name"] == "Dr. Naomi Hartwell"
+    assert row["member_number"] == "1EG4TE5MK73" and row["member_name"] == "Alice M Whitaker"
+    assert row["document_name"] == "clinical-records.pdf" and row["submitted_by_name"] == "Pine Tree front desk"
+    assert (row["part_type"], row["place_of_service"], row["dos"]) == ("B", "physician_office", "2026-12-15")
+    assert row["facility_medicare_id"] and row["physician_medicare_id"] and row["requester_name"]
+
+
+def test_the_readable_values_cannot_be_changed_afterwards(db, undecided):
+    for column in ("facility_npi", "physician_npi", "member_number", "case_number", "member_name"):
+        must_fail(db, f"UPDATE case_metadata SET {column} = 'X' WHERE case_id = :c", c=undecided["id"])
+
+
+def test_the_case_overview_view_reads_like_a_report(client, auth, db):
+    case = created(client, auth)
+    row = (
+        db.execute(text("SELECT * FROM case_overview WHERE case_number = :n"), {"n": case["case_number"]})
+        .mappings()
+        .one()
+    )
+    assert row["status"] == "ready_for_review" and row["request_type"] == "Initial" and row["challenges_case"] is None
+    assert row["facility_name"] == "Pine Tree Regional Medical Center" and row["mbi"] == "1EG4TE5MK73"
+    assert row["physician_name"] == "Dr. Naomi Hartwell" and str(row["date_of_service"]) == "2026-12-15"
+    assert list(row.keys())[0] == "case_number"  # readable values first

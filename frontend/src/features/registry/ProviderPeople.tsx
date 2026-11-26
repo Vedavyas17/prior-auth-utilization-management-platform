@@ -10,11 +10,13 @@ import { Card, Empty, Field, fieldErrors, useToast } from "../../components/ui";
 import { STATES } from "../../constants";
 import { useLoad, useRefreshOnFocus } from "../../hooks/useLoad";
 import { today } from "../../lib/format";
+import { CoverageForm } from "./AdminForms";
 import { ApprovalBadge, CoverageBadge, NpiField, suggestMemberNumber } from "./shared";
 
 export function ProviderMembers() {
   const list = useLoad(() => api<MemberReg[]>("/v1/provider/members"));
   const docs = useLoad(() => api<PhysicianReg[]>("/v1/provider/physicians"));
+  const [coverFor, setCoverFor] = useState<{ id: string; name: string }>();
   useRefreshOnFocus(() => {
     list.reload();
     docs.reload();
@@ -64,6 +66,17 @@ export function ProviderMembers() {
 
   return (
     <div className="split">
+      {coverFor && (
+        <CoverageForm
+          memberId={coverFor.id}
+          memberName={coverFor.name}
+          path={`/v1/provider/members/${coverFor.id}/coverages`}
+          onDone={() => {
+            setCoverFor(undefined);
+            list.reload();
+          }}
+        />
+      )}
       <Card
         flush
         title="Your members"
@@ -80,11 +93,12 @@ export function ProviderMembers() {
             <table>
               <thead>
                 <tr>
-                  <th>Member number</th>
+                  <th>MBI</th>
                   <th>Name</th>
                   <th>Date of birth</th>
                   <th>Coverage</th>
                   <th>Approved by</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -99,6 +113,13 @@ export function ProviderMembers() {
                       <CoverageBadge m={m} />
                     </td>
                     <td className="muted">{m.approved_by ?? "—"}</td>
+                    <td>
+                      {!m.coverage_in_force && (
+                        <button className="ghost" onClick={() => setCoverFor({ id: m.id, name: m.name })}>
+                          Add coverage
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -113,9 +134,9 @@ export function ProviderMembers() {
             approval. The member can be used in a new request straight away.
           </div>
           <Field
-            label="Member number"
+            label="MBI"
             error={errs.member_number}
-            hint="From the member's card: 6-20 letters or digits."
+            hint="The member's Medicare Beneficiary Identifier, as printed on their Medicare card."
           >
             <div style={{ display: "flex", gap: 8 }}>
               <input

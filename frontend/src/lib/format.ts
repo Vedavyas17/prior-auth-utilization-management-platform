@@ -4,7 +4,8 @@ import { FACILITY_TYPES } from "../constants";
 
 export const typeLabel = (t: string) => FACILITY_TYPES.find((x) => x[0] === t)?.[1] ?? t;
 
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Today's calendar date where the user is (not the UTC date, which is already tomorrow in the evening in the Americas). */
+export const today = () => new Intl.DateTimeFormat("en-CA").format(new Date());
 
 /** Today's calendar date in the FACILITY's own time zone (a Honolulu office's "today" is not the browser's). */
 export const todayIn = (tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());

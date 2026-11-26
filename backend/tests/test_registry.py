@@ -92,7 +92,7 @@ def test_a_member_approved_by_the_facility_is_usable_without_any_admin(client, a
     assert r["eligible"] is True
 
 
-def test_a_member_can_be_approved_by_one_of_the_facilitys_physicians(client, auth, seeded):
+def test_a_member_can_be_approved_by_one_of_the_facilitys_physicians(client, auth, seeded, db):
     hartwell = next(
         p
         for p in client.get("/v1/provider/physicians", headers=auth("office_pine_tree")).json()
@@ -101,9 +101,9 @@ def test_a_member_can_be_approved_by_one_of_the_facilitys_physicians(client, aut
     body = STAFF_MEMBER | {"approved_by": {"kind": "physician", "physician_id": hartwell["id"]}}
     r = post(client, auth, "office_pine_tree", "/v1/provider/members", body)
     assert r.status_code == 201 and r.json()["approved_by"] == "Dr. Naomi Hartwell"
-    # ... recorded in the database against the facility and the physician
-    events = client.get("/v1/admin/registry-events", headers=auth("admin")).json()
-    assert events[0]["action"] == "member_added" and events[0]["details"]["approved_by"] == "Dr. Naomi Hartwell"
+    # ... recorded in the database against the facility and the physician (admins do not see it until a case exists)
+    event = db.scalars(select(RegistryEvent).where(RegistryEvent.action == "member_added")).one()
+    assert event.details["approved_by"] == "Dr. Naomi Hartwell"
 
 
 def test_the_approving_physician_must_be_an_approved_physician_of_the_same_facility(client, auth, seeded):
@@ -158,7 +158,7 @@ def test_a_member_number_that_exists_is_refused_the_same_way_whoever_owns_it(cli
     [
         ({"member_number": "AB 12"}, "member_number"),
         ({"member_number": "x"}, "member_number"),
-        ({"first_name": "R2D2"}, "first_name"),
+        ({"first_name": "R2@D2"}, "first_name"),
         ({"last_name": ""}, "last_name"),
         ({"date_of_birth": "2999-01-01"}, "date_of_birth"),
         ({"date_of_birth": "1850-01-01"}, "date_of_birth"),
@@ -479,13 +479,14 @@ def test_admin_links_existing_physicians_and_members_instead_of_duplicating_them
 
 
 def test_the_verification_queue_lists_what_needs_verifying_and_empties_as_admin_fixes_it(client, auth, seeded):
-    # an approved physician with no enrollment, and a member with no coverage: both are admin's to verify
+    # an approved physician with no enrollment is admin's to verify; a member with no coverage and no case is not shown
     aloha = str(seeded.facilities["aloha"].id)
     pid = post(client, auth, "admin", f"/v1/admin/facilities/{aloha}/physicians", NEW_PHYSICIAN).json()["id"]
     mid = post(client, auth, "admin", f"/v1/admin/facilities/{aloha}/members", NEW_MEMBER).json()["id"]
     q = client.get("/v1/admin/verification-queue", headers=auth("admin")).json()
-    assert pid in [p["id"] for p in q["physicians"]] and mid in [m["id"] for m in q["members"]]
-    assert "Grace L Delacroix" in [m["name"] for m in q["members"]]  # seeded member with no coverage at all
+    assert pid in [p["id"] for p in q["physicians"]]
+    assert mid not in [m["id"] for m in q["members"]]  # no case yet, so admins do not see this member
+    assert "Grace L Delacroix" not in [m["name"] for m in q["members"]]
     # a physician still moving through approval is NOT in this list (it is under physician_approvals)
     pending = request_physician(client, auth, body=STAFF_PHYSICIAN | {"npi": make_npi("200000021")})
     q = client.get("/v1/admin/verification-queue", headers=auth("admin")).json()
@@ -613,8 +614,7 @@ def test_every_registry_change_is_recorded_with_who_and_when_and_cannot_be_edite
         ("physician_approved", "Ops Admin", "admin", "Pine Tree Regional Medical Center"),
         ("physician_facility_approved", "Pine Tree front desk", "provider_office", "Pine Tree Regional Medical Center"),
         ("physician_added", "Pine Tree front desk", "provider_office", "Pine Tree Regional Medical Center"),
-        ("member_added", "Pine Tree front desk", "provider_office", "Pine Tree Regional Medical Center"),
-    ]
+    ]  # the member the facility added has no case yet, so that event is not shown to admins
     assert "Ingrid" not in str(events) and "Solberg" not in str(events)  # no patient names in the audit log
     for sql in (
         "UPDATE registry_events SET actor_role='admin'",
@@ -795,3 +795,36 @@ def test_the_facility_picker_lists_only_approved_facilities_and_nothing_private(
     rows = client.get("/v1/public/facilities").json()
     assert {"Pine Tree Regional Medical Center", "Aloha Surgery Center"} <= {r["name"] for r in rows}
     assert all(set(r) == {"id", "name", "state"} for r in rows)  # no NPI, staff, counts or anything else
+
+
+def test_a_name_may_contain_digits_like_the_demo_members_but_not_other_symbols(client, auth, seeded):
+    ok = post(
+        client,
+        auth,
+        "office_pine_tree",
+        "/v1/provider/members",
+        STAFF_MEMBER | {"member_number": "1C34A56EH79", "first_name": "MEMBER", "last_name": "1D"},
+    )
+    assert ok.status_code == 201 and ok.json()["name"] == "MEMBER 1D"
+    bad = post(
+        client,
+        auth,
+        "office_pine_tree",
+        "/v1/provider/members",
+        STAFF_MEMBER | {"member_number": "1C34A56EH80", "last_name": "<b>1D</b>"},
+    )
+    assert bad.status_code == 422
+
+
+def test_a_member_whose_coverage_starts_later_says_when_it_starts(client, auth, seeded):
+    future = STAFF_MEMBER | {
+        "member_number": "1C34A56EH81",
+        "coverage": {"plan_name": "Oxbridge Medicare Advantage PPO", "start_date": "2026-11-26"},
+    }
+    r = post(client, auth, "office_pine_tree", "/v1/provider/members", future)  # the test clock's today is 2026-11-25
+    assert r.status_code == 201
+    assert r.json()["coverage_in_force"] is False and r.json()["coverage_starts"] == "2026-11-26"
+    today_ = post(
+        client, auth, "office_pine_tree", "/v1/provider/members", STAFF_MEMBER | {"member_number": "1C34A56EH82"}
+    )
+    assert today_.json()["coverage_in_force"] is True and today_.json()["coverage_starts"] is None

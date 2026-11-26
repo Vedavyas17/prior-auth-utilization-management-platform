@@ -1,8 +1,8 @@
 // Every fixed value the UI uses, in one place: labels, option lists, storage keys and the API prefix.
 // (Backend equivalents live in backend/app/constants.py.)
 
-/** Characters used for the demo "Test ID" button (no 0/O/1/I/L to avoid look-alikes). */
-export const MEMBER_NUMBER_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/** Letters an MBI may contain (CMS leaves out S, L, O, I, B and Z). */
+export const MBI_LETTERS = "ACDEFGHJKMNPQRTUVWXY";
 
 export const API_BASE = "/api"; // Vite proxies this prefix to the FastAPI service (see vite.config.ts)
 
@@ -11,6 +11,7 @@ export const SESSION_STORAGE_KEY = "pa.session";
 
 export const STATUS_LABEL: Record<string, string> = {
   ready_for_review: "Ready for review",
+  in_review: "In review",
   affirm: "Affirm",
   non_affirm: "Non-affirm",
   dismissal: "Dismissal",
@@ -75,7 +76,7 @@ export const BUCKET_TITLE: Record<"unassigned" | "open" | "affirm" | "non_affirm
 
 /** What the provider may choose in step 4. The review window shown matches backend Settings (sla_days_*). */
 export const PRIORITY_OPTIONS = [
-  ["standard", "Standard (review due in 7 days)"],
+  ["standard", "Standard (review due in 3 days)"],
   ["expedited", "Expedited (review due in 2 days)"],
 ] as const;
 

@@ -37,7 +37,7 @@ PROVIDER PORTAL (wizard)                                   REVIEWER / ADMIN PORT
                  facilities ─┬─ office_staff ── users
  physicians ─ facility_physicians
  provider_enrollments (Medicare Part A / B, for a facility OR a physician)
- members ── coverages        facility_patients        reviewer_patient_relationships
+ members ── coverages        facility_patients
  requesters (per facility)   procedure_codes          diagnosis_codes
                       │
         eligibility_checks (step 1 / 2 evidence)    documents (step 4)
@@ -99,13 +99,15 @@ Rejected submissions (no case exists) go to `submission_attempts` with the exact
 `tracking_id` the provider was given. Failed eligibility checks are stored too.
 
 ### 5. Races are decided by the database
-* **Claim**: one conditional `UPDATE ... WHERE assigned_reviewer_id IS NULL AND NOT treats_patient(me)` (tested with real threads).
+* **Claim**: one conditional `UPDATE ... WHERE assigned_reviewer_id IS NULL ` (tested with real threads).
 * **Decide / assign**: `SELECT ... FOR UPDATE` on the `case_metadata` row serialises them.
 * **Idempotent create**: `Idempotency-Key` + a transaction-scoped advisory lock.
 
-### 6. Conflict of interest at four points
-Queue (hidden), claim (atomic predicate), **decision time** (re-checked: a treating relationship can appear after
-assignment), admin assign (target validated). Conflicted reviewers get `404`, never confirming the case or its PDF exist.
+### 6. Who can decide a case
+1. Reviewers have no link to physicians, facilities or patients. Any reviewer can claim any unassigned case, and an admin can assign any case to any active reviewer. There is no conflict-of-interest check.
+2. The Queue shows every unassigned, undecided case to every reviewer.
+3. Once a case is assigned, only that reviewer can make the final decision. Every other reviewer can still view it (detail, PDF, letters once decided) read-only; a decision attempt returns `403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER`. Claiming someone else's case is `409 CASE_NOT_AVAILABLE`; deciding an unassigned case is `409 CASE_NOT_ASSIGNED`.
+4. An admin can reassign before the decision (reason required, audited). The old reviewer keeps read-only access; only the new one can decide. Decided cases are final and cannot be reassigned.
 
 ### 6b. Medicare part and physician affiliation are enforced at three layers
 The provider picks Part A or B for a case. The server requires the facility **and** the physician to hold an approved enrollment of that part, and the physician to be part of the
@@ -115,9 +117,13 @@ the moment any input changes. The database repeats the rule on insert (`case_met
 ### 6c. Clinical-appropriateness and duplicate rules
 * **Diagnosis suits the procedure:** `procedure_diagnosis_pairs` drives both the wizard dropdown (`GET .../diagnosis-codes?procedure_code=`) and a pure rule in `domain/submission_rules.py`.
 * **No duplicate / overlapping cases** (`services/duplicate_cases.py`): same facility + physician + member and any CPT in common. An earlier *ready for review* case blocks a new one outright;
-  an earlier *affirm / non-affirm* case blocks every date from today through its date of service; dismissals never block. The same function powers the step-3 early warning
+  an earlier *affirm / non-affirm* case blocks a new Initial case for 15 days counted from the day that case was created (in the facility's calendar; setting `duplicate_window_days`; allowed again on day 16),
+  whatever the new date of service; dismissals never block. The same function powers the step-3 early warning
   (`/cases/precheck`) and the create-time refusal, so they cannot disagree. A per-combination `pg_advisory_xact_lock` serialises concurrent submissions (tested with real parallel requests).
   Messages use the *visible* status, so a decided-but-held case never leaks its outcome.
+
+* **Resubmissions** (`services/resubmission.py`): a provider challenges a *non-affirm* decision with a new case of request type `Resubmission` and the UTN of that case. The rules: same facility, physician and member; date of service is no earlier than the day after the challenged case was **created** (the earliest allowed date; the provider may pick any later date up to the normal 12 months ahead, and an earlier one gives `RESUBMISSION_DATE_OF_SERVICE`); the earliest day may already be in the past, so the not-in-the-past rule is waived; the UTN is usable until 15 days after that creation day (`resubmission_window_days`); one resubmission per UTN, so a further challenge uses the resubmission's own UTN. The UTN only counts once the letters are sent, and unknown / unsent / affirmed / foreign UTNs all return the same `RESUBMISSION_UTN_NOT_FOUND`. The duplicate rule is skipped for a resubmission. `POST /v1/provider/resubmission/lookup` returns what the wizard fills in (including `earliest_date_of_service`); the step-1, step-2 and create calls re-check the same rules on the server. Migration 0013 adds a CHECK (a Resubmission names its previous case) and a unique index (one resubmission per challenged case), and the same per-combination lock covers the one-per-UTN check.
+* **Review due dates (SLA):** standard 3 days, expedited 2 days, low 14 (`Settings`), set from the priority at creation.
 
 ### 7. Rules as small pure functions that report *everything*
 `domain/submission_rules.py` and `domain/eligibility_rules.py`: each rule is `(context) -> [errors]`; the evaluator runs them

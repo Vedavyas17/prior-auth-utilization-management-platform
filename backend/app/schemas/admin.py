@@ -99,7 +99,11 @@ class EligibilityCheckOut(BaseModel):
     result: dict[str, Any]
 
     @classmethod
-    def from_model(cls, c: EligibilityCheck) -> "EligibilityCheckOut":
+    def from_model(cls, c: EligibilityCheck, *, member_has_case: bool = True) -> "EligibilityCheckOut":
+        result = c.result
+        if not member_has_case and "member" in result:
+            # a member with no case is not shown to admins: keep the verdict and reasons, drop who it was
+            result = {**result, "member": None, "plan_name": None}
         return cls(
             id=c.id,
             kind=c.kind,
@@ -108,7 +112,7 @@ class EligibilityCheckOut(BaseModel):
             performed_by=c.performed_by,
             date_of_service=c.date_of_service.isoformat(),
             created_at=c.created_at,
-            result=c.result,
+            result=result,
         )
 
 

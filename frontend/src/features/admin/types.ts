@@ -6,6 +6,7 @@ export type Audit = {
   action: string;
   actor_name: string;
   actor_role: string;
+  from_status?: string | null;
   to_status: string;
   details: Record<string, unknown>;
 };

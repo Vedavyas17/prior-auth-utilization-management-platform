@@ -32,6 +32,7 @@ from app.schemas.provider import (
     ProviderEligibilityOut,
 )
 from app.security.principal import Principal
+from app.services import resubmission
 
 
 def _enrollment_facts(rows) -> tuple[rules.EnrollmentFacts, ...]:
@@ -73,9 +74,9 @@ class EligibilityService:
     ) -> ProviderEligibilityOut:
         facility = self.session.get(Facility, principal.facility_id)
         today = self.clock.today_in(facility.timezone)
-        dos_reasons = date_of_service_errors(payload.date_of_service, today, self.settings) + rules.place_part_errors(
-            payload.part_type, payload.place_of_service
-        )
+        dos_reasons = date_of_service_errors(
+            payload.date_of_service, today, self.settings, allow_past=payload.previous_utn is not None
+        ) + rules.place_part_errors(payload.part_type, payload.place_of_service)
 
         fac_npi, phys_npi = payload.facility_npi.strip(), payload.physician_npi.strip()
         fac_enrollments = self.session.scalars(
@@ -121,6 +122,18 @@ class EligibilityService:
                     kind="physician", npi=phys_npi, found=True, affiliated=False, facility_name=facility.name
                 )
 
+        if payload.previous_utn is not None:  # a resubmission: same physician, fixed date, UTN still usable
+            _, problems = resubmission.resolve(
+                self.session,
+                self.settings,
+                facility,
+                payload.previous_utn,
+                today,
+                physician_id=physician.id if physician else None,
+                date_of_service=payload.date_of_service,
+            )
+            dos_reasons += problems
+
         fac_verdict = rules.evaluate_entity(fac_facts, payload.part_type, payload.date_of_service)
         phys_verdict = rules.evaluate_entity(phys_facts, payload.part_type, payload.date_of_service)
         eligible = fac_verdict.eligible and phys_verdict.eligible and not dos_reasons
@@ -164,7 +177,9 @@ class EligibilityService:
     ) -> MemberEligibilityOut:
         facility = self.session.get(Facility, principal.facility_id)
         today = self.clock.today_in(facility.timezone)
-        reasons = date_of_service_errors(payload.date_of_service, today, self.settings)
+        reasons = date_of_service_errors(
+            payload.date_of_service, today, self.settings, allow_past=payload.previous_utn is not None
+        )
 
         member = self.session.scalar(
             select(Member)
@@ -178,6 +193,18 @@ class EligibilityService:
             and member.date_of_birth == payload.date_of_birth
         ):
             member = None
+
+        if payload.previous_utn is not None:  # a resubmission: same member, fixed date, UTN still usable
+            _, problems = resubmission.resolve(
+                self.session,
+                self.settings,
+                facility,
+                payload.previous_utn,
+                today,
+                member_id=member.id if member else None,
+                date_of_service=payload.date_of_service,
+            )
+            reasons += problems
 
         coverage = None
         if member is None:

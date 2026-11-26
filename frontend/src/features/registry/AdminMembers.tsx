@@ -31,13 +31,13 @@ export function AdminMembers() {
       <div className="split">
         <div className="stack">
           <div style={{ maxWidth: 360 }}>
-            <input placeholder="Search by name or member number" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder="Search by name or MBI" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <Card
             flush
-            title="All members"
+            title="Members with a case"
             icon={<Users size={17} />}
-            sub={`${members.data?.length ?? 0} shown, across every facility`}
+            sub={`${members.data?.length ?? 0} shown. A member appears here once a case exists for them.`}
           >
             <ErrorBox error={members.error} />
             <div className="table-wrap">

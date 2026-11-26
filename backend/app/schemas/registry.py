@@ -21,7 +21,7 @@ _ZONES = available_timezones()
 def _clean_name(v: str) -> str:
     v = " ".join(v.split())
     if not PERSON_NAME_RE.match(v):
-        raise ValueError("use letters, spaces, apostrophes, periods and hyphens only (1-99 characters)")
+        raise ValueError("use letters, digits, spaces, apostrophes, periods and hyphens only (1-99 characters)")
     return v
 
 
@@ -410,6 +410,9 @@ class MemberOut(BaseModel):
     name: str
     date_of_birth: date
     coverage_in_force: bool
+    coverage_starts: date | None = Field(
+        default=None, description="When the member has no coverage in force today but some starts later: that date."
+    )
     plan_name: str | None
     gender: str | None = None
     address: str | None = None

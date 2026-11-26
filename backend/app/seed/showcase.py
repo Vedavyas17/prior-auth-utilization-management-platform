@@ -30,7 +30,6 @@ from app.models import (
     Physician,
     ProviderEnrollment,
     Requester,
-    ReviewerPatientRelationship,
     User,
 )
 from app.models.enums import Role
@@ -168,9 +167,6 @@ MEMBERS = {
     "grace": ("7RS8TU4VW63", "Grace", "L", "Delacroix", date(1946, 8, 25), "none", ["pine_tree"], False),
     "henry": ("8XY1ZA6BC35", "Henry", None, "Aldridge", date(1950, 12, 3), "active", [], False),  # linked to nobody
 }
-
-# reviewer key -> member keys that reviewer treats (and so may never review)
-TREATS = {"reviewer_nair": ["alice"], "reviewer_rossi": ["frank"]}
 
 # Short descriptions are this POC's own words. requires_prior_auth=False shows the "not required" rejection.
 
@@ -313,11 +309,5 @@ def seed_reference_data(session: Session, today: date) -> Seeded:
         session.add_all(FacilityPatient(facility_id=facilities[f].id, member_id=member.id) for f in facility_keys)
         members[key] = member
 
-    session.flush()
-    session.add_all(
-        ReviewerPatientRelationship(reviewer_id=users[r].id, member_id=members[m].id)
-        for r, keys in TREATS.items()
-        for m in keys
-    )
     session.flush()
     return Seeded(users=users, facilities=facilities, physicians=physicians, members=members, requesters=requesters)

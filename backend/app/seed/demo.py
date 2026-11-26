@@ -6,10 +6,10 @@
 
 Each person exists to exercise one rule (see docs/MANUAL_TEST_SCENARIOS.md for the full list):
 
-    PHYSICIAN-1A  Part A and B approved           MEMBER-1A  active coverage (REVIEWER-2 treats this patient)
+    PHYSICIAN-1A  Part A and B approved           MEMBER-1A  active coverage
     PHYSICIAN-1B  Part A only                     MEMBER-1B  coverage ends in two months (inclusive end date)
     PHYSICIAN-1C  Part B enrollment still pending MEMBER-1C  no coverage on file
-    PHYSICIAN-2A  Part B approved                 MEMBER-2A  active coverage (REVIEWER-3 treats this patient)
+    PHYSICIAN-2A  Part B approved                 MEMBER-2A  active coverage
     PHYSICIAN-2B  Part B enrollment expired       MEMBER-2B  coverage expired
     PHYSICIAN-2C  Part B approved, NO fax number  MEMBER-2C  coverage starts in the future
 
@@ -33,7 +33,6 @@ from app.models import (
     Physician,
     ProviderEnrollment,
     Requester,
-    ReviewerPatientRelationship,
     User,
 )
 from app.models.enums import Role
@@ -93,12 +92,12 @@ ENROLLMENTS = [
 
 # key -> (member number, first, last, date of birth, gender, coverage kind, facility key)
 MEMBERS = {
-    "1a": ("MEMBER1A", "MEMBER", "1A", date(1948, 3, 14), "F", "active", "f1"),
-    "1b": ("MEMBER1B", "MEMBER", "1B", date(1951, 9, 2), "M", "ends_soon", "f1"),
-    "1c": ("MEMBER1C", "MEMBER", "1C", date(1944, 11, 30), "F", "none", "f1"),
-    "2a": ("MEMBER2A", "MEMBER", "2A", date(1953, 4, 17), "M", "active", "f2"),
-    "2b": ("MEMBER2B", "MEMBER", "2B", date(1957, 6, 21), "M", "expired", "f2"),
-    "2c": ("MEMBER2C", "MEMBER", "2C", date(1949, 1, 8), "F", "future", "f2"),
+    "1a": ("1C34A56EH78", "MEMBER", "1A", date(1948, 3, 14), "F", "active", "f1"),
+    "1b": ("2K45M67NP89", "MEMBER", "1B", date(1951, 9, 2), "M", "ends_soon", "f1"),
+    "1c": ("3T56V78WX90", "MEMBER", "1C", date(1944, 11, 30), "F", "none", "f1"),
+    "2a": ("4F67G89HJ01", "MEMBER", "2A", date(1953, 4, 17), "M", "active", "f2"),
+    "2b": ("5Y78A90CD12", "MEMBER", "2B", date(1957, 6, 21), "M", "expired", "f2"),
+    "2c": ("6N89P01QR23", "MEMBER", "2C", date(1949, 1, 8), "F", "future", "f2"),
 }
 
 # facility key -> [(name, title, phone)]
@@ -121,9 +120,6 @@ USERS = {
     "f1_billing": (Role.PROVIDER_OFFICE, "FACILITY-1 billing", "facility1.billing", "f1"),
     "f2_frontdesk": (Role.PROVIDER_OFFICE, "FACILITY-2 front desk", "facility2.frontdesk", "f2"),
 }
-
-# reviewers who TREAT a patient can never be assigned, claim or decide that patient's cases
-TREATS = {"reviewer2": ["1a"], "reviewer3": ["2a"]}
 
 
 def _coverage(kind: str, today: date) -> list[Coverage]:
@@ -252,11 +248,5 @@ def seed_demo_data(session: Session, today: date) -> Seeded:
             session.add(cov)
         session.add(FacilityPatient(facility_id=facilities[fkey].id, member_id=member.id))
         members[key] = member
-    session.flush()
-    session.add_all(
-        ReviewerPatientRelationship(reviewer_id=users[r].id, member_id=members[m].id)
-        for r, keys in TREATS.items()
-        for m in keys
-    )
     session.flush()
     return Seeded(users, facilities, physicians, members, requesters)

@@ -194,6 +194,7 @@ export type MemberReg = {
   name: string;
   date_of_birth: string;
   coverage_in_force: boolean;
+  coverage_starts?: string | null;
   plan_name: string | null;
   approved_by: string | null;
   facilities: string[];
@@ -296,4 +297,17 @@ export type RegistryEvent = {
   entity_type: string;
   facility_name: string | null;
   details: Record<string, unknown>;
+};
+
+/** Result of looking up the UTN of a non-affirmed case that is being challenged by a resubmission. */
+export type ResubmissionLookup = {
+  previous_case_number: string;
+  previous_case_created: string;
+  physician_npi: string;
+  physician_name: string;
+  member_number: string;
+  member_name: string;
+  earliest_date_of_service: string;
+  valid_until: string;
+  problems: ErrorDetail[];
 };

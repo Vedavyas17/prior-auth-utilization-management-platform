@@ -18,7 +18,6 @@ from app.models.enums import AuditAction, CaseStatus, LetterRecipient, LineDecis
 from app.schemas.reviewer import DecisionIn
 from app.security.principal import Principal
 from app.services import audit
-from app.services.visibility import reviewer_treats_patient
 
 
 def _err(code: ErrorCode, field: str | None, message: str, fix: str) -> ErrorDetail:
@@ -33,8 +32,8 @@ class ReviewService:
     def claim(self, reviewer: Principal, case_id: uuid.UUID, tracking_id: uuid.UUID) -> Case:
         """Atomically take an unassigned case.
 
-        One conditional UPDATE decides the race: only a still-unassigned, undecided case whose patient this reviewer
-        does not treat can be claimed, so two reviewers can never both win and a conflicted reviewer can never win.
+        One conditional UPDATE decides the race: only a still-unassigned, undecided case can be claimed, so two
+        reviewers can never both win.
         """
         now = self.clock.now()
         claimed = self.session.execute(
@@ -43,7 +42,6 @@ class ReviewService:
                 CaseMetadata.case_id == case_id,
                 CaseMetadata.assigned_reviewer_id.is_(None),
                 CaseMetadata.decision.is_(None),
-                ~reviewer_treats_patient(reviewer.user_id),
             )
             .values(
                 assigned_reviewer_id=reviewer.user_id,
@@ -76,8 +74,8 @@ class ReviewService:
 
     def _explain_failed_claim(self, reviewer: Principal, case_id: uuid.UUID) -> Case:
         meta = self.session.get(CaseMetadata, case_id)
-        if meta is None or self._treats(reviewer.user_id, case_id):
-            raise NotFoundError("Case not found.")  # conflicted reviewers must not learn it exists
+        if meta is None:
+            raise NotFoundError("Case not found.")
         if meta.assigned_reviewer_id == reviewer.user_id and meta.decision is None:
             return self._reload(case_id)  # retry of our own successful claim: idempotent, no second audit row
         raise ConflictError("This case is no longer in the queue.", code=ErrorCode.CASE_NOT_AVAILABLE)
@@ -106,18 +104,6 @@ class ReviewService:
             )
         if meta.assigned_reviewer_id == target.id:
             raise ConflictError("The case is already assigned to this reviewer.", code=ErrorCode.ALREADY_ASSIGNED)
-        if self._treats(target.id, case_id):
-            raise ValidationFailedError(
-                "Cannot assign.",
-                details=[
-                    _err(
-                        ErrorCode.REVIEWER_CONFLICT_OF_INTEREST,
-                        "reviewer_id",
-                        "This reviewer treats the patient and may not review the case.",
-                        "Choose a different reviewer.",
-                    )
-                ],
-            )
         previous = meta.assigned_reviewer_id
         meta.assigned_reviewer_id, meta.assigned_by, meta.assigned_at = target.id, admin.user_id, self.clock.now()
         meta.in_review_at = meta.in_review_at or meta.assigned_at  # first time a reviewer holds it
@@ -144,21 +130,19 @@ class ReviewService:
     def decide(self, reviewer: Principal, case_id: uuid.UUID, payload: DecisionIn, tracking_id: uuid.UUID) -> Case:
         meta = self._lock(case_id)
         if meta.assigned_reviewer_id != reviewer.user_id:
-            if meta.assigned_reviewer_id is None and not self._treats(reviewer.user_id, case_id):
+            if meta.assigned_reviewer_id is None:
                 raise ConflictError(
                     "Claim this case from the queue (or get it assigned) before deciding it.",
                     code=ErrorCode.CASE_NOT_ASSIGNED,
                 )
-            raise NotFoundError("Case not found.")  # someone else's, or conflicted: don't confirm it exists
+            # Any reviewer may read the case, but only the assigned reviewer decides it (an admin can reassign it).
+            raise ForbiddenError(
+                "This case is assigned to another reviewer. Only they can decide it; ask an admin to reassign it.",
+                code=ErrorCode.CASE_ASSIGNED_TO_ANOTHER_REVIEWER,
+            )
         if meta.decision is not None:
             raise ConflictError(
                 "This case has already been decided; decisions are final.", code=ErrorCode.CASE_ALREADY_DECIDED
-            )
-        # Re-check at decision time: a treating relationship may have been recorded after the assignment.
-        if self._treats(reviewer.user_id, case_id):
-            raise ForbiddenError(
-                "You treat this patient and cannot review their case. Ask an admin to reassign it.",
-                code=ErrorCode.CONFLICT_OF_INTEREST,
             )
 
         case = meta.case
@@ -382,8 +366,3 @@ class ReviewService:
         if meta is None:
             raise NotFoundError("Case not found.")
         return meta
-
-    def _treats(self, reviewer_id: uuid.UUID, case_id: uuid.UUID) -> bool:
-        return bool(
-            self.session.scalar(select(reviewer_treats_patient(reviewer_id)).where(CaseMetadata.case_id == case_id))
-        )

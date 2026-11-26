@@ -1,6 +1,7 @@
 """Case lists can be filtered by physician in every portal, and the detail view tells the whole story of a case
 (who created it, where, when, who reviewed it, what was decided) without leaking anything a portal may not see yet."""
 
+from app.seed.reference import sid
 from tests.helpers import BOB, claim, created, decide, release
 
 BRENNAN = {
@@ -104,10 +105,10 @@ def test_a_reviewer_can_filter_by_physician_and_only_sees_options_they_may_see(c
     assert client.get("/v1/reviewer/cases?status=affirm", headers=auth("reviewer_lee")).json()["total"] == 0
 
 
-def test_a_reviewer_never_gets_filter_options_for_patients_they_treat(client, auth):
-    created(client, auth)  # Alice, whom Dr. Nair treats
+def test_reviewers_get_filter_options_for_every_case(client, auth):
+    created(client, auth)
     opts = client.get("/v1/reviewer/filters", headers=auth("reviewer_nair")).json()
-    assert opts == {"physicians": [], "facilities": []}
+    assert len(opts["physicians"]) == 1 and len(opts["facilities"]) == 1
     assert client.get("/v1/reviewer/filters", headers=auth("office_pine_tree")).status_code == 403
 
 
@@ -157,6 +158,31 @@ def test_the_admin_detail_has_everything_including_who_assigned_and_decided(clie
         or True
     )
     assert [e["label"] for e in d["timeline"]] == ["Case submitted", "Assigned to reviewer"]
+
+
+def test_the_timeline_shows_a_reassignment_with_who_it_moved_from_and_to(client, auth):
+    case = created(client, auth)
+    for reviewer, reason in (("reviewer_lee", "first pick"), ("reviewer_rossi", "Lee is out")):
+        r = client.post(
+            f"/v1/admin/cases/{case['id']}/assign",
+            json={"reviewer_id": str(sid(f"user:{reviewer}")), "reason": reason},
+            headers=auth("admin"),
+        )
+        assert r.status_code == 200
+    d = client.get(f"/v1/admin/cases/{case['id']}", headers=auth("admin")).json()
+    assert [e["label"] for e in d["timeline"]] == [
+        "Case submitted",
+        "Assigned to reviewer",
+        "Reassigned to another reviewer",
+    ]
+    assert d["timeline"][1]["detail"] == "Marcus Lee, RN · reason: first pick"
+    assert d["timeline"][2]["detail"] == "Marcus Lee, RN → Dr. Elena Rossi, MD · reason: Lee is out"
+    # the reviewers read the same story; the provider never sees assignment
+    assert len(client.get(f"/v1/reviewer/cases/{case['id']}", headers=auth("reviewer_rossi")).json()["timeline"]) == 3
+    assert [
+        e["label"]
+        for e in client.get(f"/v1/provider/cases/{case['id']}", headers=auth("office_pine_tree")).json()["timeline"]
+    ] == ["Case submitted"]
 
 
 # ============================================================================ the admin's case folders

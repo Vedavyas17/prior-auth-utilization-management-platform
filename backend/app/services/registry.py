@@ -221,6 +221,30 @@ class RegistryService:
         )
         return cov
 
+    def add_coverage_for_facility(
+        self, actor: Principal, member_id: uuid.UUID, data: s.CoverageIn, tracking_id
+    ) -> tuple[Member, Coverage]:
+        """Facility staff record coverage for a member of THEIR facility (e.g. one added without any).
+
+        A member who is not linked to the caller's facility is "not found". The new period may not overlap coverage
+        already on file, so staff can fill a gap but cannot rewrite or shadow existing coverage."""
+        member = self.session.scalar(
+            select(Member)
+            .join(FacilityPatient, FacilityPatient.member_id == Member.id)
+            .where(Member.id == member_id, FacilityPatient.facility_id == actor.facility_id)
+        )
+        if member is None:
+            raise NotFoundError("Member not found.")
+        for c in self.session.scalars(select(Coverage).where(Coverage.member_id == member_id)):
+            if c.start_date <= (data.end_date or date.max) and (c.end_date is None or c.end_date >= data.start_date):
+                raise ConflictError(
+                    f"{member.full_name} already has coverage on file that overlaps these dates "
+                    f"({c.start_date} to {c.end_date or 'open'}).",
+                    code=ErrorCode.COVERAGE_ALREADY_ON_FILE,
+                )
+        cov = self.add_coverage(actor, member_id, data, tracking_id)
+        return member, cov
+
     # ------------------------------------------------------------------ physicians
     def add_physician(
         self,
@@ -622,6 +646,17 @@ class RegistryService:
         return [self.request_out(r) for r in self.session.scalars(stmt)]
 
     # ------------------------------------------------------------------ admin drill-downs: one facility / member
+    @staticmethod
+    def _has_case(facility_id: uuid.UUID | None = None):
+        """SQL condition: this member has at least one case (at `facility_id`, if given).
+
+        Admins only see a member once a case exists for them; until then the member is known to the facility alone.
+        """
+        cond = [CaseMetadata.member_id == Member.id]
+        if facility_id is not None:
+            cond.append(CaseMetadata.facility_id == facility_id)
+        return select(CaseMetadata.case_id).where(*cond).exists()
+
     def facility_detail(self, facility_id: uuid.UUID, today: date) -> s.FacilityDetailOut:
         f = self._facility(facility_id)
         physicians = self.session.scalars(
@@ -633,7 +668,7 @@ class RegistryService:
         members = self.session.scalars(
             select(Member)
             .join(FacilityPatient, FacilityPatient.member_id == Member.id)
-            .where(FacilityPatient.facility_id == facility_id)
+            .where(FacilityPatient.facility_id == facility_id, self._has_case(facility_id))
             .order_by(Member.last_name, Member.first_name)
         ).all()
         cases = (
@@ -651,7 +686,7 @@ class RegistryService:
 
     def member_detail(self, member_id: uuid.UUID, today: date) -> s.MemberDetailOut:
         m = self.session.get(Member, member_id)
-        if m is None:
+        if m is None or not self.session.scalar(select(Member.id).where(Member.id == member_id, self._has_case())):
             raise NotFoundError("Member not found.")
         covs = self.session.scalars(
             select(Coverage).where(Coverage.member_id == m.id).order_by(Coverage.start_date.desc())
@@ -763,6 +798,7 @@ class RegistryService:
             name=m.full_name,
             date_of_birth=m.date_of_birth,
             coverage_in_force=active is not None,
+            coverage_starts=None if active else min((c.start_date for c in covs if c.start_date > today), default=None),
             plan_name=active.plan_name if active else None,
             gender=m.gender,
             address=_address(m.address_line1, m.city, m.state, m.postal_code),
@@ -797,7 +833,10 @@ class RegistryService:
             )
             or 0,
             member_count=self.session.scalar(
-                select(func.count()).select_from(FacilityPatient).where(FacilityPatient.facility_id == f.id)
+                select(func.count())
+                .select_from(FacilityPatient)
+                .join(Member, Member.id == FacilityPatient.member_id)
+                .where(FacilityPatient.facility_id == f.id, self._has_case(f.id))
             )
             or 0,
             staff=list(staff),
@@ -851,7 +890,7 @@ class RegistryService:
         ]
         members = [
             self.member_out(m, today, admin=True)
-            for m in self.session.scalars(select(Member).order_by(Member.last_name))
+            for m in self.session.scalars(select(Member).where(self._has_case()).order_by(Member.last_name))
         ]
         return s.VerificationQueueOut(
             facility_requests=self.facility_requests(),
@@ -862,7 +901,13 @@ class RegistryService:
         )
 
     def search_members(self, q: str, today: date, limit: int, offset: int) -> list[s.MemberOut]:
-        stmt = select(Member).order_by(Member.last_name, Member.first_name).limit(limit).offset(offset)
+        stmt = (
+            select(Member)
+            .where(self._has_case())
+            .order_by(Member.last_name, Member.first_name)
+            .limit(limit)
+            .offset(offset)
+        )
         if q.strip():
             like = f"%{q.strip()}%"
             stmt = stmt.where(
