@@ -2255,7 +2255,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </tr>
 </tbody>
 </table>
-<p>A case moves <strong>Unassigned → Open → (Affirmed | Non-affirmed | Dismissed)</strong> by itself as it is assigned and decided. Above the table: <strong>search by case ID</strong> (<code>PA-1001</code>, <code>pa-1001</code> or just <code>1001</code>), a <strong>CPT code</strong> dropdown (every code on any case, with how many cases use it; a case matches if <em>any</em> of its lines has the code), <strong>physician</strong>, <strong>facility</strong>, and (on closed folders) <em>Letters awaiting approval</em>.
+<p>A case moves <strong>Unassigned → Open → (Affirmed | Non-affirmed | Dismissed)</strong> by itself as it is assigned and decided. Above the table: <strong>search by case number</strong> (<code>PA-1001</code>, <code>pa-1001</code>, <code>PA1001</code>, just <code>1001</code>, or part of it such as <code>100</code>, which finds every case number containing it), a <strong>CPT code</strong> dropdown (every code on any case, with how many cases use it; a case matches if <em>any</em> of its lines has the code), <strong>physician</strong>, <strong>facility</strong>, and (on closed folders) <em>Letters awaiting approval</em>.
 The tab counts follow the filters, so they always match the list.
 Clicking a case replaces the list with the <strong>details page</strong>: everything in the provider view plus <em>assigned by</em>, the assign / reassign card, the letters panel, both letters, the <strong>audit trail</strong> and the <strong>eligibility evidence</strong> from the wizard.</p>
 <table>
@@ -2279,8 +2279,8 @@ Clicking a case replaces the list with the <strong>details page</strong>: everyt
 </tr>
 <tr>
 <td>A2.3</td>
-<td>Search <code>1001</code>, <code>PA-1001</code>, then <code>pa-1001</code></td>
-<td>Exactly PA-1001 each time (a case ID is matched exactly, not "contains"). Clear the box to return.</td>
+<td>Search <code>1001</code>, <code>PA-1001</code>, <code>PA1001</code>, then <code>pa-1001</code></td>
+<td>Exactly PA-1001 each time. Now search <code>100</code>: every case number that contains it (PA-1000, PA-1001, PA-1002 ...). Case number search matches part of the number; names and submission IDs are only searched by text. Clear the box to return.</td>
 </tr>
 <tr>
 <td>A2.4</td>

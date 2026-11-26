@@ -237,7 +237,8 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 |---|---|---|---|
 | A1 | Open the tab | Folder tabs with counts: **Unassigned**, **Open**, **Affirmed**, **Non-affirmed**, **Dismissed**, **All cases** | ☐ |
 | A2 | Look at Unassigned (before anything is reviewed) | PA-1000 to PA-1003 (ready for review, no reviewer). Open is empty | ☐ |
-| A3 | Search `1001`, `PA-1001`, `pa-1001` | Exactly PA-1001 each time (a case ID matches exactly, not "contains") | ☐ |
+| A3 | Search `1001`, `PA-1001`, `PA1001`, `pa-1001` | Exactly PA-1001 each time | ☐ |
+| A3b | Search `100` | Every case number that contains `100` (PA-1000, PA-1001, PA-1002 ...): a number search matches part of the number | ☐ |
 | A4 | Copy PA-1000's **Submission ID** into the search | Finds PA-1000 (also works lower case and as a prefix) | ☐ |
 | A5 | **CPT code** dropdown > 64483 | Only cases with a 64483 line (PA-1000, PA-1001). Tab counts follow the filter. Choose 64484: PA-1000 (an *additional* line counts) | ☐ |
 | A6 | **Physician** and **Facility** filters, and *Clear filters* | The list and the tab counts narrow and widen | ☐ |
