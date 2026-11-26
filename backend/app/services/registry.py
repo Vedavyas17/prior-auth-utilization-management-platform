@@ -38,7 +38,7 @@ from app.models import (
     Requester,
     User,
 )
-from app.models.enums import Role
+from app.models.enums import CaseStatus, Role
 from app.schemas import registry as s
 from app.security.passwords import hash_password
 from app.security.principal import Principal
@@ -532,6 +532,61 @@ class RegistryService:
             enrollments=len(data.enrollments),
         )
         return facility, staff
+
+    # ------------------------------------------------------------------ reviewers (admin adds them)
+    def list_reviewers(self) -> list[s.ReviewerOut]:
+        open_cases = (
+            select(CaseMetadata.assigned_reviewer_id, func.count().label("n"))
+            .join(Case, Case.id == CaseMetadata.case_id)
+            .where(CaseMetadata.assigned_reviewer_id.is_not(None), Case.status == CaseStatus.READY_FOR_REVIEW)
+            .group_by(CaseMetadata.assigned_reviewer_id)
+            .subquery()
+        )
+        rows = self.session.execute(
+            select(User, func.coalesce(open_cases.c.n, 0))
+            .outerjoin(open_cases, open_cases.c.assigned_reviewer_id == User.id)
+            .where(User.role == Role.REVIEWER.value)
+            .order_by(User.display_name)
+        ).all()
+        return [
+            s.ReviewerOut(
+                id=u.id,
+                display_name=u.display_name,
+                username=u.username,
+                email=u.email,
+                is_active=u.is_active,
+                open_cases=n,
+                created_at=u.created_at,
+            )
+            for u, n in rows
+        ]
+
+    def add_reviewer(self, actor: Principal, data: s.ReviewerIn, tracking_id) -> User:
+        """An admin adds a reviewer login. Usernames and email addresses are unique across every kind of login."""
+        if self.session.scalar(select(User.id).where(User.username == data.username)):
+            raise ConflictError(
+                "That username is already taken.",
+                code=ErrorCode.USERNAME_UNAVAILABLE,
+                details=[ErrorDetail(code=ErrorCode.USERNAME_UNAVAILABLE, field="username", message="Already taken.")],
+            )
+        if data.email and self.session.scalar(select(User.id).where(func.lower(User.email) == data.email)):
+            raise ConflictError(
+                "That email address is already used by another login.",
+                code=ErrorCode.EMAIL_UNAVAILABLE,
+                details=[ErrorDetail(code=ErrorCode.EMAIL_UNAVAILABLE, field="email", message="Already used.")],
+            )
+        reviewer = User(
+            id=uuid.uuid4(),
+            role=Role.REVIEWER.value,
+            display_name=data.display_name,
+            username=data.username,
+            email=data.email,
+            password_hash=hash_password(data.password),
+        )
+        self.session.add(reviewer)
+        self.session.flush()
+        self._event(actor, "reviewer_added", "user", reviewer.id, None, tracking_id, username=data.username)
+        return reviewer
 
     # ------------------------------------------------------------------ facility requests (admin permission)
     def submit_facility_request(self, data: s.FacilityRequestIn, tracking_id) -> FacilityRequest:

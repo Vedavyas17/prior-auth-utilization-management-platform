@@ -41,12 +41,14 @@ Every non-2xx response has this shape:
 | 409 | `CASE_NOT_DECIDED` | There are no letters to send: the case has not been decided yet. |
 | 409 | `LETTERS_ALREADY_RELEASED` | An admin already approved sending this case's letters. |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | Same `Idempotency-Key`, different body. Use a new key. |
-| 401 | `INVALID_CREDENTIALS` | Wrong username or password, or this account does not belong to the portal (or facility) you chose. One message for all of them, so nothing about accounts can be probed. |
+| 401 | `INVALID_CREDENTIALS` | Wrong username, email or password, or this account does not belong to the portal (or facility) you chose. One message for all of them, so nothing about accounts can be probed. |
 | 429 | `ACCOUNT_LOCKED` | Five wrong passwords in a row: sign-in is blocked for 15 minutes. |
 | 409 | `FACILITY_REQUEST_EXISTS` | A provider or an open request with this NPI already exists. Contact the plan's operations team. (Deliberately vague: this endpoint is public.) |
 | 409 | `INVALID_APPROVAL_STATE` | The physician request is not in the state this action needs (e.g. approving twice, or admin approving before the facility did). Reload and look at its current status. |
 | 409 | `NPI_ALREADY_REGISTERED` | A facility or physician with this NPI already exists. Staff: ask operations to add the affiliation. Admin: use *link existing physician*. |
 | 409 | `MEMBER_NUMBER_UNAVAILABLE` | Staff tried to add a member number that is already registered (nobody can attach themselves to someone else's patient). Ask operations to link the patient. |
+| 409 | `USERNAME_UNAVAILABLE` | Admin: the sign-in name for a new reviewer is already used by another login. Choose another username. |
+| 409 | `EMAIL_UNAVAILABLE` | Admin: the email address for a new reviewer is already used by another login (not case sensitive). Use a different email, or leave it blank. |
 | 409 | `MEMBER_DETAILS_MISMATCH` | Admin: that member number exists but the name or date of birth differs from our record. |
 | 422 | `VALIDATION_FAILED` | See `details[]`. |
 | 500 | `INTERNAL_ERROR` | Our fault. Quote the `tracking_id`. |

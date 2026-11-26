@@ -8,7 +8,7 @@ all return the SAME 401, and five failures lock the account for 15 minutes.
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.deps import ClockDep, SessionDep, SettingsDep, get_principal
 from app.constants import INVALID_CREDENTIALS_MESSAGE, LOGIN_LOCK_FOR, LOGIN_MAX_FAILURES, PORTAL_ROLE
@@ -31,6 +31,7 @@ def _session_user(session, user: User) -> SessionUserOut:
     return SessionUserOut(
         id=user.id,
         username=user.username or "",
+        email=user.email,
         display_name=user.display_name,
         role=user.role,
         facility_id=facility.id if facility else None,
@@ -46,7 +47,9 @@ def _session_user(session, user: User) -> SessionUserOut:
 )
 def login(payload: LoginIn, session: SessionDep, settings: SettingsDep, clock: ClockDep):
     now = clock.now()
-    user = session.scalar(select(User).where(User.username == payload.username.lower(), User.is_active))
+    who = payload.username.strip().lower()  # the username, or the email address (a username never contains "@")
+    column = func.lower(User.email) if "@" in who else User.username
+    user = session.scalar(select(User).where(column == who, User.is_active))
     if user and user.locked_until and user.locked_until > now:
         minutes = int((user.locked_until - now).total_seconds() // 60) + 1
         raise TooManyAttemptsError(f"Too many failed attempts. Try again in about {minutes} minutes.")

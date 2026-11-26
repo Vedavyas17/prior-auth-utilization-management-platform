@@ -55,6 +55,7 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     username: Mapped[str | None] = mapped_column(String)
+    email: Mapped[str | None] = mapped_column(String)  # lower case, unique; sign-in accepts it as well as the username
     password_hash: Mapped[str | None] = mapped_column(String)
     failed_logins: Mapped[int] = mapped_column(Integer, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -82,7 +82,7 @@ Other commands: `make reset` drops the database and rebuilds it from scratch (`m
 
 ### Sign in
 
-Every portal needs a username and password. All demo accounts share one password, which is `DEMO_PASSWORD` in `backend/app/constants.py` (local installs only). The sign-in page lists the accounts: `admin1`, `admin2`, `reviewer1`, `reviewer2`, `reviewer3`, `facility1.frontdesk`, `facility1.billing` and `facility2.frontdesk`. Each account opens only its own portal.
+Every portal needs a username **or an email address**, plus a password. The box is labelled "Username or email", and the email is not case sensitive. All demo accounts share one password, which is `DEMO_PASSWORD` in `backend/app/constants.py` (local installs only). The sign-in page lists the accounts with their emails: `admin1`, `admin2`, `reviewer1`, `reviewer2`, `reviewer3`, `facility1.frontdesk`, `facility1.billing` and `facility2.frontdesk`. Each demo account's email is its username plus `@demo.com`, so `admin1@demo.com`, `reviewer1@demo.com` and `facility1.frontdesk@demo.com` work with the same password. Each account opens only its own portal. Any failure shows the same message, "Incorrect username, email or password.", and five wrong attempts lock the account for 15 minutes, whether the username or the email was used.
 
 ### Try the flow
 
@@ -137,6 +137,8 @@ The requirements were loose, and in places contradictory, so these are the calls
 | **What members see** | "Reviewer reasoning is internal." | Members never see notes, diagnosis or per-line reasons (the schema has no such fields, and the member letter template omits them). The **dismissal reason** is a *process* reason and appears in both letters, as the business asked. Providers see per-line reasons. |
 | **"Offices see requests they submitted"** | The user, or the facility? | **The facility**: colleagues need to see each other's cases when a patient calls. |
 | **Existence leaks** | 403 vs 404? | Out of scope is always `404` (cases, documents). Unknown member, wrong name/DOB and not-your-patient are one indistinguishable result. |
+| **Sign-in by username or email** | Should a login need to be remembered by a short username only? | Every login can also have an **email address** (stored in lower case, unique). All three portals accept the username **or** the email with the same password. A username can never contain `@`, so the two cannot be confused. One message covers every failure, and the 5-attempt lock counts failures under either form. Demo logins get `<username>@demo.com`. Logins made through the facility request or admin register flows have no email until one is set, and sign in with the username. |
+| **Who adds reviewers** | Reviewers were only created by the seed. | **Admins add them** in the Admin portal's **Reviewers** tab (name, username, optional email, password). The new reviewer can sign in straight away, appears in the workload card and the "Assign to" list, and the addition is written to the registry log as `reviewer_added` (never the password). **Deactivating a reviewer is not built.** |
 | **Retries from partners** | Not mentioned, but unavoidable. | `Idempotency-Key`; replay returns the original; same key with a different body → 409. A rejected submission doesn't burn the key. |
 | **Role in the token** | Token carries user id and role. | Verified against our own user table; mismatch or deactivated user → 401. |
 | **Letters: who may send them** | Should a reviewer's decision go straight out? | **No: two-person control.** Letters are generated at decision time and held. A different role (admin) reviews them and approves sending. Reviewers cannot release (not even their own decisions). The admin approves as-is; letters are immutable, there is no edit step. Release is audited (who, when, note, letter ids), one-time, and DB-enforced: no fax row can exist for an unreleased case. |
@@ -162,7 +164,7 @@ I started by giving it the architecture and the tech stack I wanted: layers with
 ### What I asked it to do
 
 - Build on my architecture and tech stack, and put the important rules in the database too (CHECKs, triggers, append-only audit and letter tables), so a script can't skip them.
-- Write tests that build a fresh database from the migrations (409 now), and keep the docs and the diagram in step with the code.
+- Write tests that build a fresh database from the migrations (430 now), and keep the docs and the diagram in step with the code.
 
 ### Where it was wrong, and what I changed
 
@@ -178,6 +180,8 @@ I started by giving it the architecture and the tech stack I wanted: layers with
 
 - I accepted the reviewer rule from the brief until it blocked a normal assignment.
 - The 15-day rule and resubmission weren't in my first requirements. They came from testing.
+- I had no way to add a reviewer. The three reviewers came from the seed data, so an admin couldn't create one. I added a Reviewers tab to the admin portal, where an admin adds a reviewer with a name, a username, an optional email and a password.
+- Accounts had no email, and sign-in took only a username. I added an email to every login (the demo accounts use `name@demo.com`, for example `reviewer1@demo.com`) and made all three portals accept the username or the email, with the same password.
 
 ## About me
 

@@ -18,7 +18,7 @@ from datetime import date
 from dateutil.relativedelta import relativedelta
 from sqlalchemy.orm import Session
 
-from app.constants import DEMO_PASSWORD
+from app.constants import DEMO_EMAIL_DOMAIN, DEMO_PASSWORD
 from app.domain.codes import make_npi
 from app.models import (
     Coverage,
@@ -197,6 +197,7 @@ def seed_reference_data(session: Session, today: date) -> Seeded:
             role=role.value,
             display_name=name,
             username=username,
+            email=f"{username}@{DEMO_EMAIL_DOMAIN}" if username else None,
             password_hash=demo_hash(DEMO_PASSWORD) if username else None,
         )
         session.add(user)

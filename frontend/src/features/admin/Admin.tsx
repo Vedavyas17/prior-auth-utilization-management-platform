@@ -11,6 +11,7 @@ import {
   Mail,
   Search,
   ShieldCheck,
+  UserCog,
   Users,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -25,6 +26,7 @@ import { useLoad, useRefreshOnFocus } from "../../hooks/useLoad";
 import { queryString } from "../../lib/format";
 import { AdminMembers } from "../registry/AdminMembers";
 import { AdminRegistry } from "../registry/AdminRegistry";
+import { AdminReviewers } from "../registry/AdminReviewers";
 import { AdminCaseDetail } from "./AdminCaseDetail";
 import { Deliveries } from "./Deliveries";
 import { Support } from "./Support";
@@ -39,7 +41,7 @@ export const BUCKETS: [Bucket, string, ReactNode][] = [
   ["all", "All cases", <ListChecks size={15} />],
 ];
 
-export type Tab = "overview" | "cases" | "letters" | "registry" | "members" | "support";
+export type Tab = "overview" | "cases" | "letters" | "registry" | "members" | "reviewers" | "support";
 
 export function Admin() {
   const [tab, setTab] = useState<Tab>("overview");
@@ -112,6 +114,7 @@ export function Admin() {
           { id: "letters", label: "Letters & faxes", icon: <Mail size={16} />, count: awaiting, alert: true },
           { id: "registry", label: "Registry", icon: <Building2 size={16} />, count: toVerify, alert: true },
           { id: "members", label: "Members", icon: <Users size={16} /> },
+          { id: "reviewers", label: "Reviewers", icon: <UserCog size={16} /> },
           { id: "support", label: "Support", icon: <LifeBuoy size={16} /> },
         ]}
       />
@@ -299,6 +302,7 @@ export function Admin() {
 
       {tab === "registry" && <AdminRegistry />}
       {tab === "members" && <AdminMembers />}
+      {tab === "reviewers" && <AdminReviewers />}
       {tab === "support" && <Support />}
     </>
   );

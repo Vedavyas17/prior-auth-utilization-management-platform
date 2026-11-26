@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.constants import MEMBER_NUMBER_RE, PERSON_NAME_RE, PTAN_RE, ZIP_RE
 from app.models.enums import PartType
-from app.schemas.auth import check_password, check_username
+from app.schemas.auth import check_email, check_password, check_username
 
 _ZONES = available_timezones()
 
@@ -545,3 +545,38 @@ class RegistryEventOut(BaseModel):
     entity_id: uuid.UUID
     facility_name: str | None
     details: dict
+
+
+# ------------------------------------------------------------------ reviewers (admin adds them)
+class ReviewerIn(Strict):
+    display_name: str = Field(
+        min_length=2, max_length=100, examples=["Marcus Lee, RN"], description="Shown on screens."
+    )
+    username: str = Field(description="Sign-in name.")
+    email: str | None = Field(default=None, description="Optional. Signing in also works with the email address.")
+    password: str = Field(description="At least 8 characters with a letter and a digit. Stored hashed.")
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str) -> str:
+        return check_username(v)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str | None) -> str | None:
+        return check_email(v) if v else None
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        return check_password(v)
+
+
+class ReviewerOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    username: str | None
+    email: str | None
+    is_active: bool
+    open_cases: int = Field(description="Cases assigned to this reviewer that are not decided yet.")
+    created_at: datetime

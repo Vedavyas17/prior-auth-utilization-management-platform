@@ -1,4 +1,4 @@
-// Username and password for one portal.
+// Username (or email) and password for one portal.
 
 import { ArrowLeft, Check, KeyRound } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -13,7 +13,13 @@ export type Facility = { id: string; name: string; state: string };
 
 export type Demo = {
   password: string;
-  accounts: { username: string; display_name: string; portal: string; facility_name: string | null }[];
+  accounts: {
+    username: string;
+    email: string | null;
+    display_name: string;
+    portal: string;
+    facility_name: string | null;
+  }[];
 };
 
 export function LoginForm({
@@ -78,10 +84,10 @@ export function LoginForm({
         </aside>
         <div className="login-main">
           <h1>Sign in</h1>
-          <p className="muted">Use the username and password for this portal.</p>
+          <p className="muted">Use the username or the email address, and the password, for this portal.</p>
           <form onSubmit={submit} className="stack">
             <label>
-              Username
+              Username or email
               <input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
             </label>
             <label>
@@ -115,7 +121,7 @@ export function LoginForm({
                   }}
                 >
                   <strong>{a.username}</strong>
-                  <span className="muted"> · {a.display_name}</span>
+                  <span className="muted"> · {a.email ?? a.display_name}</span>
                 </button>
               ))}
             </div>
