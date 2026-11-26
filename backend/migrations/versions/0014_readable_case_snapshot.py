@@ -29,10 +29,12 @@ CREATE FUNCTION case_metadata_fill_readable() RETURNS trigger LANGUAGE plpgsql A
 BEGIN
     NEW.case_number := (SELECT c.case_number FROM cases c WHERE c.id = NEW.case_id);
     SELECT f.npi, f.name INTO NEW.facility_npi, NEW.facility_name FROM facilities f WHERE f.id = NEW.facility_id;
-    NEW.facility_medicare_id := (SELECT e.medicare_id FROM provider_enrollments e WHERE e.id = NEW.facility_enrollment_id);
+    NEW.facility_medicare_id :=
+        (SELECT e.medicare_id FROM provider_enrollments e WHERE e.id = NEW.facility_enrollment_id);
     SELECT p.npi, 'Dr. ' || p.first_name || ' ' || p.last_name INTO NEW.physician_npi, NEW.physician_name
         FROM physicians p WHERE p.id = NEW.physician_id;
-    NEW.physician_medicare_id := (SELECT e.medicare_id FROM provider_enrollments e WHERE e.id = NEW.physician_enrollment_id);
+    NEW.physician_medicare_id :=
+        (SELECT e.medicare_id FROM provider_enrollments e WHERE e.id = NEW.physician_enrollment_id);
     SELECT m.member_number, concat_ws(' ', m.first_name, m.middle_name, m.last_name)
         INTO NEW.member_number, NEW.member_name FROM members m WHERE m.id = NEW.member_id;
     NEW.requester_name := (SELECT r.name FROM requesters r WHERE r.id = NEW.requester_id);
