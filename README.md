@@ -180,6 +180,8 @@ I started by giving it the architecture and the tech stack I wanted: layers with
 
 - I accepted the reviewer rule from the brief until it blocked a normal assignment.
 - The 15-day rule and resubmission weren't in my first requirements. They came from testing.
+- I had no way to add a reviewer. The three reviewers came from the seed data, so an admin couldn't create one. I added a Reviewers tab to the admin portal, where an admin adds a reviewer with a name, a username, an optional email and a password.
+- Accounts had no email, and sign-in took only a username. I added an email to every login (the demo accounts use `name@demo.com`, for example `reviewer1@demo.com`) and made all three portals accept the username or the email, with the same password.
 
 ## About me
 
