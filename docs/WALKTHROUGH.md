@@ -101,7 +101,7 @@ flowchart LR
   subgraph Browser["Browser: React UI on :5173"]
     P["Provider portal<br/>4-step wizard + my cases"]
     R["Reviewer portal<br/>queue, claim, decide"]
-    A["Admin portal<br/>assign, send letters, audit, support,<br/>approve facilities + physicians, all members"]
+    A["Admin portal<br/>assign, send letters, audit, support,<br/>approve facilities + physicians, members who have a case"]
   end
   Browser -->|"/api/* (proxied)"| API["FastAPI :8100<br/>thin routers per portal<br/>services + pure rules"]
   API --> DB[("PostgreSQL<br/>dimensions + fact tables<br/>CHECKs and triggers")]
@@ -889,7 +889,7 @@ Sign in as **ADMIN-1**. The page header says *Operations*. Six tabs:
 | **Cases** | Folders (Unassigned · Open · Affirmed · Non-affirmed · Dismissed · All cases) with search by case ID, CPT code, physician and facility; click a row for the case detail (assign, send letters, audit trail) |
 | **Letters & faxes** | Cases whose letters await your approval, plus the fax delivery table |
 | **Registry** | Sub-tabs: Facility requests · Physician approvals · Facilities · Physicians · Needs verification · Activity (section 5.8) |
-| **Members** | Every member across every facility, with coverage, who approved them and their cases (section 6) |
+| **Members** | Every member who has a case, across every facility, with coverage, who approved them and their cases (section 6). A member with no case is not shown. |
 | **Support** | Find a submission by tracking id; recent rejections; failed eligibility checks |
 
 ```mermaid
@@ -905,7 +905,7 @@ flowchart TD
   DET --> AUD["Audit trail: when, who, what, details"]
   S --> LF["Letters & faxes tab:<br/>awaiting approval list + fax deliveries"]
   S --> RG["Registry tab: facility requests, physician approvals,<br/>facilities, physicians, needs verification, activity"]
-  S --> MB["Members tab: all members, coverage, cases"]
+  S --> MB["Members tab: members with a case, coverage, cases"]
   S --> SUP["Support tab: find by tracking id, rejections,<br/>failed eligibility checks"]
 ```
 
@@ -1074,7 +1074,7 @@ The approval hierarchy is: **a facility needs the admin's permission; a physicia
 | **Physician approvals** | Physician requests that a facility has already approved. Each card shows the Medicare details submitted, who requested and who approved at the facility. **Approve physician** approves the physician *and* their pending enrollments. **Reject** needs a reason, which the facility sees. |
 | **Facilities** | Every approved facility. **Click a row** to open its detail: Medicare parts, logins, case count, **all its physicians** (approval status, enrollments) and **all its members** (coverage, who approved). **+ Enrollment** records another. Below: **Register a new provider** directly (admin is the permission). |
 | **Physicians** | Search; see parts and any pending/expired enrollment; **+ Enrollment**; **Add a physician** to any facility (approved at once, optionally with verified enrollment); **Link an existing physician** (by NPI) to another facility. |
-| **Needs verification** | Approved physicians / facilities with no approved enrollment in force and members with no coverage in force (for example the seeded PHYSICIAN-1C and MEMBER-1C). **Record enrollment / Record coverage**. |
+| **Needs verification** | Approved physicians / facilities with no approved enrollment in force and members who have a case but no coverage in force (for example the seeded PHYSICIAN-1C). **Record enrollment / Record coverage**. A member with no case is never listed. |
 | **Activity** | Append-only registry audit: when, who, what, which facility. No patient names. Public applicants show as *Applicant (public form)*. |
 
 **Backend:** `POST /v1/public/facility-requests` (the only call that needs no sign-in; it only creates a request), `GET /v1/admin/facility-requests`, `POST .../facility-requests/{id}/approve|reject`, `GET /v1/admin/facilities/{id}` (everything about one facility), `GET /v1/admin/physician-approvals`, `POST /v1/admin/facilities/{fid}/physicians/{pid}/approve` and `/reject` (reason), `GET/POST /v1/admin/facilities`, `POST .../facilities/{id}/physicians` (+ `/link`), `POST .../facilities/{id}/members`,
@@ -1086,7 +1086,7 @@ Admin cannot approve before the facility has (the server answers `INVALID_APPROV
 | A9.1 | After P6.3: sign in as **ADMIN-1** → **Registry** → **Physician approvals** | The tab badge shows 1. A card *Dr. Ana Delgado · FACILITY-1* with a table of Part A and Part B (Medicare IDs, status **pending**) and *approved by facility: FACILITY-1 front desk*. |
 | A9.2 | Click **Approve physician** | Toast; the card disappears. Her enrollments become *approved* (see the **Physicians** sub-tab: Part A, Part B badges). Now do P6.5. |
 | A9.3 | Make another request from the provider portal (P6.1 with a different NPI, then Approve), then **Reject** → type `Medicare ID does not match` → **Confirm rejection** | Toast. As FACILITY-1: the row shows **Rejected** with the reason, and the physician is refused in New request. |
-| A9.4 | **Needs verification** | Seeded PHYSICIAN-1C (enrollment pending), PHYSICIAN-2B (expired), MEMBER-1C (no coverage), MEMBER-2B (expired) and MEMBER-2C (coverage in the future), each with a **Record enrollment / Record coverage** button. A physician still moving through approval is **not** listed here. *Ingrid Solberg (added with coverage by staff) is not listed either.* |
+| A9.4 | **Needs verification** | Seeded PHYSICIAN-1C (enrollment pending) and PHYSICIAN-2B (expired), each with a **Record enrollment** button. A physician still moving through approval is **not** listed here. Members are not listed either unless they have a case: MEMBER-1C, MEMBER-2B and MEMBER-2C have none. |
 | A9.5 | Click **Record enrollment** on PHYSICIAN-1C → Part B, Medicare ID `PB900002`, status approved → **Record enrollment** | Toast; the physician leaves the queue; FACILITY-1 can now use PHYSICIAN-1C for a Part B case (the original "not verified" demo). |
 | A9.6 | **Facilities** → *Register a new provider* (direct): *Provider name* `Maple Grove Orthopedics`, **Test NPI**, *First staff login* `Maple front desk`, username `maple.frontdesk`, a password, Part B ticked → **Register provider** | Toast *…registered. Maple front desk can sign in with the username "maple.frontdesk".* The provider is in the table with **Part B**. The facility appears in the provider portal's picker; its staff sign in with that username and password. |
 | A9.7 | Register the same NPI again; an NPI like `1234567890` | `NPI_ALREADY_REGISTERED` (409) / *not a valid NPI*; messages appear under the field. |
@@ -1098,17 +1098,17 @@ Admin cannot approve before the facility has (the server answers `INVALID_APPROV
 | A10.1 | After P0.4: **Registry → Facility requests** | The tab badge shows 1. A card *Maple Grove Orthopedics* with NPI, type, state, time zone, first login `Maple front desk` and a table with *Part B · FB900001*. Click **Approve facility** → toast *… Maple front desk can now sign in as "maple.frontdesk".* The card disappears and **Facilities** now lists it with **Part B**. |
 | A10.2 | Make another request (P0.4 with a new NPI), then **Reject** → `NPI not found` → **Confirm rejection** | Toast. The facility never appears anywhere; the **Activity** tab shows *facility requested* then *facility request rejected*. |
 | A10.3 | Submit the same NPI twice, or an existing facility's NPI (`1000000012`) | *A provider or an open request with this NPI already exists…* (deliberately vague: the form is public). A bad NPI or no Medicare ID is refused with messages under the fields. |
-| A10.4 | **Facilities** → click **FACILITY-1** (before adding anyone to it) | A detail card: 3 physicians (PHYSICIAN-1A *Part A and Part B*, 1B *Part A*, 1C *Awaiting verification*) and 3 members with coverage and **Approved by**. Click **FACILITY-2** instead: only its people. Admin is the only role that can read this (facility staff get **403** from `GET /v1/admin/facilities/{id}`). |
+| A10.4 | **Facilities** → click **FACILITY-1** (before adding anyone to it) | A detail card: 3 physicians (PHYSICIAN-1A *Part A and Part B*, 1B *Part A*, 1C *Awaiting verification*) and no members yet (a member shows here only once they have a case at this facility). Click **FACILITY-2** instead: only its people. Admin is the only role that can read this (facility staff get **403** from `GET /v1/admin/facilities/{id}`). |
 
 ---
 
 ## 6. Members (inside the admin portal)
 
-There is **no separate member portal**. Admins hold the cumulative picture, so the member details live in the admin portal: **Admin → Members**.
+There is **no separate member portal**. Admins hold the cumulative picture, so the member details live in the admin portal: **Admin → Members**. **Admins only see a member once a case exists for them.** A member a facility adds, or runs an eligibility check on, stays known to that facility alone until a case is created.
 
 ```mermaid
 flowchart TD
-  M["Admin: Members tab"] --> L["All members, every facility<br/>search by name or member number"]
+  M["Admin: Members tab"] --> L["Members who have a case, every facility<br/>search by name or MBI"]
   L -->|"click a row"| D["Member detail"]
   D --> C["Coverage periods"]
   D --> F["Facilities that have this member<br/>+ who approved them (facility or physician) + when"]
@@ -1122,11 +1122,12 @@ so a member-facing app could be added later without server changes; only the UI 
 
 | # | Try this | Expected |
 |---|---|---|
-| M1 | **Admin → Members** | *All members, across every facility*: MEMBER 1A ... MEMBER 2C (plus any you added), each with their facility and coverage badge. Search `2c` narrows it to MEMBER 2C. |
+| M1 | **Admin → Members** (right after `make seed`, before any case exists) | An empty list: the demo members have no case yet, so admins are not shown any of them. |
+| M1b | After the cases in section 2.6 exist, open **Admin → Members** again | Only members who have a case are listed (for example MEMBER 1A and MEMBER 2A), each with their facility and coverage badge. Search narrows the list. |
 | M2 | Click **MEMBER 1A** | A card with the **Coverage** (plan and dates), **Facilities that have this member** (FACILITY-1) and the **Cases** list: PA-1000. |
 | M3 | Click **MEMBER 2A** | FACILITY-2 and the cases PA-1001 and PA-1003. Admin always sees the true status (PA-1001 *non-affirm* even while its letters are held); the provider sees *ready for review* until the letters are sent (A4.2). |
-| M4 | Click **+ Coverage** on a member without coverage (MEMBER 1C), plan + start date → **Record coverage** | Toast; the badge becomes **Coverage verified**; the member leaves **Registry → Needs verification**. |
-| M5 | **Add a member** (right-hand form): facility **FACILITY-2**, **Test ID**, a name and date of birth, *Also record verified coverage* ticked | Created; the member appears in the list with `FACILITY-2` under Facilities. Entering an existing number with the **same name and DOB** links instead (200); a different DOB is refused. |
+| M4 | Search for **MEMBER 1C** (no coverage, so no case can exist) | Not listed, and **Registry → Needs verification** does not list them either: admins only see a member who has a case. FACILITY-1's own Members tab still shows MEMBER 1C. |
+| M5 | **Add a member** (right-hand form): facility **FACILITY-2**, **Test ID**, a name and date of birth, *Also record verified coverage* ticked | Created (201), but the member is **not** in the admin list yet: it appears only once a case exists for them. Entering an existing MBI with the **same name and DOB** links instead (200); a different DOB is refused. |
 | M6 | Sign in as any facility's staff and look for Members across facilities | Not possible: a facility sees only its own members; the admin endpoints answer **403**. |
 
 ---
@@ -1285,7 +1286,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **A10.4** Facility detail: all its physicians and members (admin only)
 
 ### Members (admin)
-- [ ] **M1-M3** All members with coverage, approvers and cases
+- [ ] **M1-M5** Members with a case only: coverage, approvers and cases; none shown before a case exists
 - [ ] **M4-M5** Record coverage; add or link a member at any facility
 - [ ] **M6** Facilities never see other facilities' members
 

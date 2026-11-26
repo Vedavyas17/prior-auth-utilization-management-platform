@@ -270,8 +270,19 @@ def eligibility_checks(
         .limit(page.limit)
         .offset(page.offset)
     ).all()
+    # members who have no case yet are not shown to admins: their name and number are dropped from the result
+    with_case = set(
+        session.scalars(
+            select(CaseMetadata.member_id).where(CaseMetadata.member_id.in_({c.member_id for c in rows if c.member_id}))
+        )
+    )
     return PageOut(
-        items=[EligibilityCheckOut.from_model(c) for c in rows], total=total, limit=page.limit, offset=page.offset
+        items=[
+            EligibilityCheckOut.from_model(c, member_has_case=c.member_id in with_case or not c.member_id) for c in rows
+        ],
+        total=total,
+        limit=page.limit,
+        offset=page.offset,
     )
 
 

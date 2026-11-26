@@ -178,7 +178,7 @@ The wizard's default date of service is today + 21 days.</p>
   subgraph Browser[&quot;Browser: React UI on :5173&quot;]
     P[&quot;Provider portal&lt;br/&gt;4-step wizard + my cases&quot;]
     R[&quot;Reviewer portal&lt;br/&gt;queue, claim, decide&quot;]
-    A[&quot;Admin portal&lt;br/&gt;assign, send letters, audit, support,&lt;br/&gt;approve facilities + physicians, all members&quot;]
+    A[&quot;Admin portal&lt;br/&gt;assign, send letters, audit, support,&lt;br/&gt;approve facilities + physicians, members who have a case&quot;]
   end
   Browser --&gt;|&quot;/api/* (proxied)&quot;| API[&quot;FastAPI :8100&lt;br/&gt;thin routers per portal&lt;br/&gt;services + pure rules&quot;]
   API --&gt; DB[(&quot;PostgreSQL&lt;br/&gt;dimensions + fact tables&lt;br/&gt;CHECKs and triggers&quot;)]
@@ -2063,7 +2063,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </tr>
 <tr>
 <td><strong>Members</strong></td>
-<td>Every member across every facility, with coverage, who approved them and their cases (section 6)</td>
+<td>Every member who has a case, across every facility, with coverage, who approved them and their cases (section 6). A member with no case is not shown.</td>
 </tr>
 <tr>
 <td><strong>Support</strong></td>
@@ -2083,7 +2083,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
   DET --&gt; AUD[&quot;Audit trail: when, who, what, details&quot;]
   S --&gt; LF[&quot;Letters &amp; faxes tab:&lt;br/&gt;awaiting approval list + fax deliveries&quot;]
   S --&gt; RG[&quot;Registry tab: facility requests, physician approvals,&lt;br/&gt;facilities, physicians, needs verification, activity&quot;]
-  S --&gt; MB[&quot;Members tab: all members, coverage, cases&quot;]
+  S --&gt; MB[&quot;Members tab: members with a case, coverage, cases&quot;]
   S --&gt; SUP[&quot;Support tab: find by tracking id, rejections,&lt;br/&gt;failed eligibility checks&quot;]
 </pre>
 <h3 id="51-overview-counters-and-reviewer-workload">5.1 Overview: counters and reviewer workload</h3>
@@ -2519,7 +2519,7 @@ Backend: <code>GET /v1/admin/deliveries</code>, <code>POST /v1/admin/deliveries/
 </tr>
 <tr>
 <td><strong>Needs verification</strong></td>
-<td>Approved physicians / facilities with no approved enrollment in force and members with no coverage in force (for example the seeded PHYSICIAN-1C and MEMBER-1C). <strong>Record enrollment / Record coverage</strong>.</td>
+<td>Approved physicians / facilities with no approved enrollment in force and members who have a case but no coverage in force (for example the seeded PHYSICIAN-1C). <strong>Record enrollment / Record coverage</strong>. A member with no case is never listed.</td>
 </tr>
 <tr>
 <td><strong>Activity</strong></td>
@@ -2557,7 +2557,7 @@ Admin cannot approve before the facility has (the server answers <code>INVALID_A
 <tr>
 <td>A9.4</td>
 <td><strong>Needs verification</strong></td>
-<td>Seeded PHYSICIAN-1C (enrollment pending), PHYSICIAN-2B (expired), MEMBER-1C (no coverage), MEMBER-2B (expired) and MEMBER-2C (coverage in the future), each with a <strong>Record enrollment / Record coverage</strong> button. A physician still moving through approval is <strong>not</strong> listed here. <em>Ingrid Solberg (added with coverage by staff) is not listed either.</em></td>
+<td>Seeded PHYSICIAN-1C (enrollment pending) and PHYSICIAN-2B (expired), each with a <strong>Record enrollment</strong> button. A physician still moving through approval is <strong>not</strong> listed here. Members are not listed either unless they have a case: MEMBER-1C, MEMBER-2B and MEMBER-2C have none.</td>
 </tr>
 <tr>
 <td>A9.5</td>
@@ -2617,15 +2617,15 @@ Admin cannot approve before the facility has (the server answers <code>INVALID_A
 <tr>
 <td>A10.4</td>
 <td><strong>Facilities</strong> → click <strong>FACILITY-1</strong> (before adding anyone to it)</td>
-<td>A detail card: 3 physicians (PHYSICIAN-1A <em>Part A and Part B</em>, 1B <em>Part A</em>, 1C <em>Awaiting verification</em>) and 3 members with coverage and <strong>Approved by</strong>. Click <strong>FACILITY-2</strong> instead: only its people. Admin is the only role that can read this (facility staff get <strong>403</strong> from <code>GET /v1/admin/facilities/{id}</code>).</td>
+<td>A detail card: 3 physicians (PHYSICIAN-1A <em>Part A and Part B</em>, 1B <em>Part A</em>, 1C <em>Awaiting verification</em>) and no members yet (a member shows here only once they have a case at this facility). Click <strong>FACILITY-2</strong> instead: only its people. Admin is the only role that can read this (facility staff get <strong>403</strong> from <code>GET /v1/admin/facilities/{id}</code>).</td>
 </tr>
 </tbody>
 </table>
 <hr />
 <h2 id="6-members-inside-the-admin-portal">6. Members (inside the admin portal)</h2>
-<p>There is <strong>no separate member portal</strong>. Admins hold the cumulative picture, so the member details live in the admin portal: <strong>Admin → Members</strong>.</p>
+<p>There is <strong>no separate member portal</strong>. Admins hold the cumulative picture, so the member details live in the admin portal: <strong>Admin → Members</strong>. <strong>Admins only see a member once a case exists for them.</strong> A member a facility adds, or runs an eligibility check on, stays known to that facility alone until a case is created.</p>
 <pre class="mermaid">flowchart TD
-  M[&quot;Admin: Members tab&quot;] --&gt; L[&quot;All members, every facility&lt;br/&gt;search by name or member number&quot;]
+  M[&quot;Admin: Members tab&quot;] --&gt; L[&quot;Members who have a case, every facility&lt;br/&gt;search by name or MBI&quot;]
   L --&gt;|&quot;click a row&quot;| D[&quot;Member detail&quot;]
   D --&gt; C[&quot;Coverage periods&quot;]
   D --&gt; F[&quot;Facilities that have this member&lt;br/&gt;+ who approved them (facility or physician) + when&quot;]
@@ -2646,8 +2646,13 @@ so a member-facing app could be added later without server changes; only the UI 
 <tbody>
 <tr>
 <td>M1</td>
-<td><strong>Admin → Members</strong></td>
-<td><em>All members, across every facility</em>: MEMBER 1A ... MEMBER 2C (plus any you added), each with their facility and coverage badge. Search <code>2c</code> narrows it to MEMBER 2C.</td>
+<td><strong>Admin → Members</strong> (right after <code>make seed</code>, before any case exists)</td>
+<td>An empty list: the demo members have no case yet, so admins are not shown any of them.</td>
+</tr>
+<tr>
+<td>M1b</td>
+<td>After the cases in section 2.6 exist, open <strong>Admin → Members</strong> again</td>
+<td>Only members who have a case are listed (for example MEMBER 1A and MEMBER 2A), each with their facility and coverage badge. Search narrows the list.</td>
 </tr>
 <tr>
 <td>M2</td>
@@ -2661,13 +2666,13 @@ so a member-facing app could be added later without server changes; only the UI 
 </tr>
 <tr>
 <td>M4</td>
-<td>Click <strong>+ Coverage</strong> on a member without coverage (MEMBER 1C), plan + start date → <strong>Record coverage</strong></td>
-<td>Toast; the badge becomes <strong>Coverage verified</strong>; the member leaves <strong>Registry → Needs verification</strong>.</td>
+<td>Search for <strong>MEMBER 1C</strong> (no coverage, so no case can exist)</td>
+<td>Not listed, and <strong>Registry → Needs verification</strong> does not list them either: admins only see a member who has a case. FACILITY-1's own Members tab still shows MEMBER 1C.</td>
 </tr>
 <tr>
 <td>M5</td>
 <td><strong>Add a member</strong> (right-hand form): facility <strong>FACILITY-2</strong>, <strong>Test ID</strong>, a name and date of birth, <em>Also record verified coverage</em> ticked</td>
-<td>Created; the member appears in the list with <code>FACILITY-2</code> under Facilities. Entering an existing number with the <strong>same name and DOB</strong> links instead (200); a different DOB is refused.</td>
+<td>Created (201), but the member is <strong>not</strong> in the admin list yet: it appears only once a case exists for them. Entering an existing MBI with the <strong>same name and DOB</strong> links instead (200); a different DOB is refused.</td>
 </tr>
 <tr>
 <td>M6</td>
@@ -2930,7 +2935,7 @@ Decision by procedure:
 </ul>
 <h3 id="members-admin">Members (admin)</h3>
 <ul>
-<li>&#9744; <strong>M1-M3</strong> All members with coverage, approvers and cases</li>
+<li>&#9744; <strong>M1-M5</strong> Members with a case only: coverage, approvers and cases; none shown before a case exists</li>
 <li>&#9744; <strong>M4-M5</strong> Record coverage; add or link a member at any facility</li>
 <li>&#9744; <strong>M6</strong> Facilities never see other facilities' members</li>
 </ul>

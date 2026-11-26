@@ -545,6 +545,7 @@ export function AddPerson({
             )}
             <div className="muted" style={{ fontSize: 12.5 }}>
               If the MBI already exists with the same name and date of birth, they are linked to this facility instead.
+              The member shows in the admin lists once a case exists for them.
             </div>
           </>
         )}

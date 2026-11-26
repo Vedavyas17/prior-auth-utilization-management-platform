@@ -35,9 +35,9 @@ export function AdminMembers() {
           </div>
           <Card
             flush
-            title="All members"
+            title="Members with a case"
             icon={<Users size={17} />}
-            sub={`${members.data?.length ?? 0} shown, across every facility`}
+            sub={`${members.data?.length ?? 0} shown. A member appears here once a case exists for them.`}
           >
             <ErrorBox error={members.error} />
             <div className="table-wrap">

@@ -87,7 +87,7 @@ export function FacilityDetailCard({
             </tbody>
           </table>
         </div>
-        <div className="sublabel">Members ({d.data.members.length})</div>
+        <div className="sublabel">Members with a case ({d.data.members.length})</div>
         <div className="table-wrap">
           <table>
             <thead>

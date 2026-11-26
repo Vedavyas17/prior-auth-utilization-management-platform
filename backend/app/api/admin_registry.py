@@ -5,11 +5,11 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.api.deps import ClockDep, PageDep, SessionDep, TrackingIdDep, require
 from app.errors import ErrorResponse
-from app.models import Facility, Member, Physician, RegistryEvent, User
+from app.models import CaseMetadata, Facility, Member, Physician, RegistryEvent, User
 from app.schemas import registry as s
 from app.schemas.common import PageOut
 from app.security.permissions import Permission
@@ -318,6 +318,12 @@ def registry_events(session: SessionDep, _: Admin, limit: Annotated[int, Query(g
         select(RegistryEvent, User.display_name, Facility.name)
         .outerjoin(User, User.id == RegistryEvent.actor_user_id)
         .outerjoin(Facility, Facility.id == RegistryEvent.facility_id)
+        .where(
+            or_(
+                RegistryEvent.entity_type != "member",
+                select(CaseMetadata.case_id).where(CaseMetadata.member_id == RegistryEvent.entity_id).exists(),
+            )
+        )
         .order_by(RegistryEvent.id.desc())
         .limit(limit)
     ).all()

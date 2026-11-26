@@ -111,7 +111,7 @@ Physicians need **FACILITY approval, then ADMIN approval**. Members need **the f
 | R12 | Member form: number `ab`, first name `R2D2`, a future date of birth, an end date before the start date | A message under each field | ☐ |
 | R13 | **Admin > Members tab** > right-hand form: add a member to FACILITY-2 with the number `4F67G89HJ01`, name MEMBER 2A, DOB `1953-04-17` | Linked (not duplicated). With DOB `1953-04-18` it is refused: "name or date of birth does not match" | ☐ |
 | R14 | **Admin > Registry > Physicians** > **Link an existing physician by NPI**: FACILITY-1 + PHYSICIAN-2A's NPI | PHYSICIAN-2A now practises at both; FACILITY-1 can use them in step 1 | ☐ |
-| R15 | **Admin > Registry > Needs verification** | Lists PHYSICIAN-1C (pending), PHYSICIAN-2B (expired), MEMBER-1C (no coverage), MEMBER-2B (expired), MEMBER-2C (future), each with a **Record enrollment / Record coverage** button | ☐ |
+| R15 | **Admin > Registry > Needs verification** | Lists PHYSICIAN-1C (pending) and PHYSICIAN-2B (expired), each with a **Record enrollment** button. No members are listed: admins only see members who have a case | ☐ |
 | R16 | **Record enrollment** for PHYSICIAN-1C (Part B, status approved, a Medicare ID) | Toast; she leaves the queue; step 1 with 1C and Part B is now Eligible | ☐ |
 | R17 | **Record coverage** for MEMBER-1C (plan, start date today) | Toast; step 2 for 3T56V78WX90 is now Eligible | ☐ |
 | R18 | **Admin > Registry > Activity** | Every action above, newest first: who, what, which facility. **No patient names** | ☐ |
@@ -311,9 +311,9 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 
 | # | Do this | You should see | ✔ |
 |---|---|---|---|
-| X1 | **Admin > Members** | **All members across every facility** (MEMBER 1A...2C plus any you added) with facilities and a coverage badge; search by name or number | ☐ |
+| X1 | **Admin > Members** | Only members who **have a case** are listed (empty on a fresh demo database), with facilities and a coverage badge; search by name or MBI. A member a facility added is not shown until a case exists for them | ☐ |
 | X2 | Click MEMBER 1A | Card: coverage periods, the facilities that have this member and **who approved them (facility or physician) and when**, and all their cases | ☐ |
-| X3 | **+ Coverage** on a member with none | Recorded; the badge becomes *Coverage verified* | ☐ |
+| X3 | Search for a member with no case (MEMBER 1C) | Not listed anywhere in the admin portal (Members, Registry, facility pages, support lookups) | ☐ |
 | X4 | **Admin > Support** > paste a **Tracking id** from a rejected submission (C9) | Shows the rejected attempt with every error and field | ☐ |
 | X5 | Support > **Recent rejections** and recent failed eligibility checks | Lists them with codes | ☐ |
 | X6 | Admin > Letters & faxes | Fax delivery table with status sent / queued / failed | ☐ |
