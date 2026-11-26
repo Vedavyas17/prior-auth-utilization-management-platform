@@ -23,7 +23,7 @@ def days_between(a: str, b: str) -> float:
 
 
 # ============================================================================ case: type, request type, priority, SLA
-def test_a_new_case_is_a_standard_initial_prior_authorization_due_in_seven_days(client, auth):
+def test_a_new_case_is_a_standard_initial_prior_authorization_due_in_three_days(client, auth):
     c = created(client, auth)
     assert (c["case_type"], c["request_type"], c["priority"], c["created_via"]) == (
         "PA",
@@ -32,10 +32,10 @@ def test_a_new_case_is_a_standard_initial_prior_authorization_due_in_seven_days(
         "portal",
     )
     assert c["previous_case_number"] is None and c["service_request_end_date"] is None
-    assert round(days_between(c["submitted_at"], c["due_date"])) == 7
+    assert round(days_between(c["submitted_at"], c["due_date"])) == 3
 
 
-@pytest.mark.parametrize(("priority", "days"), [("expedited", 2), ("standard", 7), ("low", 14)])
+@pytest.mark.parametrize(("priority", "days"), [("expedited", 2), ("standard", 3), ("low", 14)])
 def test_the_priority_sets_the_review_due_date(client, auth, priority, days):
     c = created(client, auth, priority=priority)
     assert c["priority"] == priority and round(days_between(c["submitted_at"], c["due_date"])) == days
@@ -45,7 +45,7 @@ def test_an_unknown_priority_is_refused(client, auth):
     assert new_case(client, auth, priority="urgent").status_code == 422
 
 
-def test_a_case_after_a_dismissal_is_a_resubmission_that_links_back(client, auth):
+def test_a_case_after_a_dismissal_is_a_fresh_initial_request(client, auth):
     first = created(client, auth)
     claim(client, auth, first)
     decide(
@@ -55,11 +55,11 @@ def test_a_case_after_a_dismissal_is_a_resubmission_that_links_back(client, auth
         {"decision": "dismissal", "dismissal_reason_code": "insufficient_documentation", "reason": "Missing imaging."},
     )
     again = created(client, auth)  # same facility, physician, patient and CPT: allowed because a dismissal never blocks
-    assert again["request_type"] == "Resubmission" and again["previous_case_number"] == first["case_number"]
-    other = created(client, auth, member=BOB)  # a different patient is a brand-new request
+    assert (
+        again["request_type"] == "Initial" and again["previous_case_number"] is None
+    )  # only a UTN makes a resubmission
+    other = created(client, auth, member=BOB)
     assert other["request_type"] == "Initial" and other["previous_case_number"] is None
-    admin = detail(client, auth, again)
-    assert admin["request_type"] == "Resubmission" and admin["previous_case_number"] == first["case_number"]
 
 
 def test_only_a_dismissal_makes_a_resubmission_not_an_affirmed_case(client, auth):

@@ -66,10 +66,11 @@ def new_case(
     **body_overrides,
 ):
     """Runs steps 1-4 and POSTs the case. Returns the final response (so failures can be asserted too)."""
+    utn = {"previous_utn": body_overrides["previous_utn"]} if body_overrides.get("previous_utn") else {}
     p = provider_check(
-        client, auth, user, facility, physician, place_of_service=place, part_type=part, date_of_service=dos
+        client, auth, user, facility, physician, place_of_service=place, part_type=part, date_of_service=dos, **utn
     )
-    m = member_check(client, auth, user, member, date_of_service=dos)
+    m = member_check(client, auth, user, member, date_of_service=dos, **utn)
     d = upload(client, auth, user)
     body = {
         "provider_check_id": p.json()["check_id"],

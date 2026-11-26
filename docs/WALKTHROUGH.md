@@ -418,7 +418,7 @@ flowchart TD
 
 ### 3.1 Step 1: provider and facility eligibility
 
-**You see:** a line telling you which Medicare parts your facility is enrolled in, then six fields:
+**You see:** a line telling you which Medicare parts your facility is enrolled in, then a **Request type** choice (*Initial* or *Resubmission*; section 3.6b) and six fields:
 *Facility NPI* (pre-filled, editable), *Rendering physician NPI* (type any NPI; the list suggests your facility's physicians and their parts),
 *Medicare part for this case* (Part B / Part A), *Place of service* (choices depend on the part), *Planned date of service*, and **Check eligibility**.
 
@@ -533,7 +533,7 @@ deliberately not saved** in `request` (less PHI at rest).
 
 ### 3.4 Step 4: PDF and submit (this is where the case is created)
 
-**You see:** a file chooser (PDF, max 10 MB), **Priority** (standard: review due in 7 days; expedited: 2 days) and an optional **Service end date**, a **Summary** box, **Create case**. The case also records its type (`PA`), its request type (`Initial`, or `Resubmission` when it follows a *dismissed* case for the same facility, physician and patient, linked back to it) and that it was created via the portal.
+**You see:** a file chooser (PDF, max 10 MB), **Priority** (*Standard (review due in 3 days)* or *Expedited (review due in 2 days)*) and an optional **Service end date**, a **Summary** box, **Create case**. The case also records its type (`PA`), its request type (`Initial`, or `Resubmission` when it challenges a non-affirmed case by its UTN, linked back to that case; section 3.6b) and that it was created via the portal.
 
 **Backend, in order** when you click **Create case**:
 
@@ -617,8 +617,8 @@ These fields extend the case with the operational data a review team works from.
 
 | # | Try this | Expected |
 |---|---|---|
-| P3.19 | Create a case with **Standard** priority, then another with **Expedited** | The Cases list's *Priority / due* column shows *standard* due in 7 days and *expedited* due in 2 days. The details page has a **Case** card: *Prior authorization*, request type *Initial*, priority, review due, created via *portal*. |
-| P3.20 | Admin: have a reviewer decide a case as **Dismissal**; then, as the same facility, create a new case for the same physician, patient and CPT | The new case is a **Resubmission**: its Case card says *resubmission of PA-…* (an affirmed or non-affirmed case never makes a resubmission; those block new cases instead, see 3.6). |
+| P3.19 | Create a case with **Standard** priority, then another with **Expedited** | The Cases list's *Priority / due* column shows *standard* due in 3 days and *expedited* due in 2 days. The details page has a **Case** card: *Prior authorization*, request type *Initial*, priority, review due, created via *portal*. |
+| P3.20 | Admin: have a reviewer decide a case as **Dismissal**; then, as the same facility, create a new case for the same physician, patient and CPT | The new case is a fresh **Initial** case with no link to the dismissed one. Only a non-affirmed case can be challenged, by a **Resubmission** with its UTN (section 3.6b; P7.x). |
 | P3.21 | Enter service end date **before** the date of service (Swagger or the wizard) | Refused: *The service end date … must be from the date of service … to 12 months after it.* |
 | P3.22 | Step 3, CPT **15271**, units **4** | Refused: *units is 4; it must be between 1 and 3 (15271 allows at most 3 per case under its guideline).* Units 3 is accepted. Other codes still allow up to 30. (15271's limit and guideline `L36690` are example reference data.) |
 | P3.23 | In Swagger add `"modifier": "L4/L5"` to a procedure; then try `"L"` | The details page shows the modifier. `L` is refused with a message under `…modifier`. Modifiers cannot be changed after submission. |
@@ -661,16 +661,16 @@ units, decision, reason), **Open PDF**, and the **Letter** once released.
 ### 3.6 Duplicate and overlapping cases (same facility, physician, member and CPT)
 
 Two rules stop a provider from submitting the same service twice. Both look for earlier cases with the **same facility, same physician, same member**
-and **at least one CPT/HCPCS code in common** with the new case (so adding a second code to dodge the rule does not work).
+and **at least one CPT/HCPCS code in common** with the new case (so adding a second code to dodge the rule does not work). They apply to a new **Initial** request; a resubmission is covered in section 3.6b.
 
 ```mermaid
 flowchart TD
-  NEW["New case: facility + physician + member<br/>+ CPT codes + date of service"] --> FIND["Find earlier cases with the same facility,<br/>physician and member that share a CPT code<br/>(dismissals are ignored)"]
+  NEW["New Initial case: facility + physician + member<br/>+ CPT codes"] --> FIND["Find earlier cases with the same facility,<br/>physician and member that share a CPT code<br/>(dismissals are ignored)"]
   FIND --> R{"Status of the earlier case"}
-  R -->|"ready for review"| B1["REFUSED: DUPLICATE_CASE_IN_REVIEW<br/>whatever the new date of service is"]
-  R -->|"decided: affirm or non-affirm"| W{"New date of service is<br/>from TODAY through the<br/>earlier case's date of service?"}
-  W -->|"yes"| B2["REFUSED: DATE_COVERED_BY_EXISTING_CASE<br/>fix: choose a date after the earlier date"]
-  W -->|"no, later than that"| OK["allowed"]
+  R -->|"ready for review"| B1["REFUSED: DUPLICATE_CASE_IN_REVIEW<br/>whatever its age and whatever the new date of service"]
+  R -->|"decided: affirm or non-affirm"| W{"Is TODAY within 15 days of the day<br/>the earlier case was CREATED?<br/>(creation day through creation day + 15)"}
+  W -->|"yes"| B2["REFUSED: DUPLICATE_CASE_WITHIN_WINDOW<br/>fix: submit again from day 16<br/>(or file a resubmission if it was non-affirm)"]
+  W -->|"no, day 16 or later"| OK["allowed"]
   R -->|"no overlapping case"| OK
 ```
 
@@ -678,28 +678,64 @@ Where it is enforced: the wizard warns at **step 3** (`POST /v1/provider/cases/p
 facility + physician + member means two simultaneous submissions cannot both slip through (proved by an automated test with real parallel requests).
 
 **Choices worth knowing**
-* *Dismissed* cases never block: no clinical decision was made and the dismissal letter tells the provider to submit a new request.
+* *Dismissed* cases never block: no clinical decision was made and the dismissal letter tells the provider to submit a new request. That new case is a fresh Initial case; it is not linked to the dismissed one.
 * A case that is decided but whose letters are **still held** blocks too, but the message calls it *ready for review* and never reveals the outcome before the admin sends the letters.
-* The window starts **today**, not when the earlier case was created, and ends on the earlier case's **date of service, inclusive**. A decided case whose date of service is already past blocks nothing.
+* The 15 days count from the day the earlier case was **created** (in the facility's own calendar), **not** from any date of service. A case created on 2026-11-25 blocks from 2026-11-25 through 2026-12-10 and a new request is accepted again on 2026-12-11 (day 16). The date of service you type for the new case does not matter.
+* A case that is still *ready for review* blocks for as long as it stays undecided, however old it is.
+* If the visible outcome is non-affirm, the message tells the provider to file a **resubmission** with the UTN instead (section 3.6b).
 
-*Sign in as **FACILITY-1 front desk** unless stated. Today = 2026-11-25. These tests use the cases from section 2.6; the dates assume PA-1000 was created with the default date of service (2026-12-16).*
+*Sign in as **FACILITY-1 front desk** unless stated. Today = 2026-11-25. These tests use the cases from section 2.6; they assume the cases were created today, so a decided case blocks through 2026-12-10 and allows a new request from 2026-12-11.*
 
 | # | Try this | Expected |
 |---|---|---|
-| P5.1 | With PA-1000 ready for review (FACILITY-1, PHYSICIAN-1A, MEMBER-1A, `64483`), start another wizard run for **MEMBER 1A**, same physician, primary `64483`, **any** date | At step 3 a red box: *Case PA-1000 for the same patient, physician and CPT 64483 is still ready for review (date of service …). A second case cannot be created until it is decided.* **Next disabled.** The date does not matter. |
+| P5.1 | With PA-1000 ready for review (FACILITY-1, PHYSICIAN-1A, MEMBER-1A, `64483`), start another wizard run for **MEMBER 1A**, same physician, primary `64483`, **any** date | At step 3 a red box: *Case PA-1000 for the same patient, physician and CPT 64483 is still ready for review (created 2026-11-25). A second case cannot be created until it is decided.* **Next disabled.** The date does not matter. |
 | P5.2 | In that second run change the primary CPT to `62323` | The warning disappears (no CPT in common). |
 | P5.3 | Same run: keep `62323` as primary but add `64483` as an **additional** code; or use PA-1000's additional code `64484` as the new primary | Warning again: any shared CPT counts, so a case cannot be split to dodge the rule. |
-| P5.4 | After PA-1000 is **affirmed and its letters sent**: MEMBER 1A, PHYSICIAN-1A, primary `64483`, date **2026-12-10** | Red box: *Case PA-1000 (status affirm) already covers CPT 64483 for this patient and physician through 2026-12-16. A new case cannot have a date of service from today (2026-11-25) through 2026-12-16.* Fix: *Choose a date of service after 2026-12-16.* Next disabled. |
-| P5.5 | Same, date **2026-11-25** (today) and **2026-12-16** (the earlier date itself) | Both blocked: the window is inclusive at both ends. |
-| P5.6 | Same, date **2026-12-17** | **Not blocked** (the day after the covered period). |
+| P5.4 | After PA-1000 is **affirmed and its letters sent**: MEMBER 1A, PHYSICIAN-1A, primary `64483`, any date | Red box: *Case PA-1000 (status affirm) was created on 2026-11-25 for the same patient, physician and CPT 64483. A new request is not accepted until 2026-12-11.* Fix: *Submit again on or after 2026-12-11.* Next disabled. Code `DUPLICATE_CASE_WITHIN_WINDOW`. |
+| P5.5 | Same run, try a date of service far in the future (e.g. 2027-06-01) and then a near one | Blocked both times: the window counts from the day PA-1000 was **created**, not from any date of service. |
+| P5.6 | Day 16: set the computer's date (the machine running the API) to **2026-12-10**, repeat P5.4; then to **2026-12-11** | 2026-12-10 is still blocked (the last blocked day). 2026-12-11 is **allowed**. A hand test cannot move the clock otherwise; the automated test `test_after_a_decision_no_new_initial_case_for_15_days_from_its_creation` checks days 15 and 16 for both affirm and non-affirm. Restore the date afterwards. |
 | P5.7 | Sign in as **FACILITY-2 front desk**: MEMBER 2A, PHYSICIAN-2A, primary `64483`, with PA-1001 decided (non-affirm) but its letters still **held** | Blocked by **PA-1001**: the message says *status ready for review*, **not** non-affirm (the outcome is not leaked before the admin sends the letters). |
 | P5.8 | FACILITY-1: **MEMBER 1B**, PHYSICIAN-1A, primary `64483` | Not blocked by PA-1000: a different member. |
 | P5.9 | FACILITY-1: MEMBER 1A, **PHYSICIAN-1B**, part A, hospital outpatient, primary `64483` | Not blocked: the physician is part of the combination. |
 | P5.10 | Admin → Members → add `1C34A56EH78` (MEMBER, 1A, 1948-03-14) to **FACILITY-2** (links the existing patient). Then FACILITY-2 creates a `64483` case for MEMBER 1A with PHYSICIAN-2A | Not blocked: FACILITY-1's case for the same patient does not block another facility. |
-| P5.11 | After PA-1002 is **dismissed**: FACILITY-1, PHYSICIAN-1B (part A), MEMBER 1B, primary `22514`, any date | **Not blocked**: a dismissal never blocks. The new case is a **Resubmission**; its Case card says *resubmission of PA-1002*. |
+| P5.11 | After PA-1002 is **dismissed**: FACILITY-1, PHYSICIAN-1B (part A), MEMBER 1B, primary `22514`, any date | **Not blocked**: a dismissal never blocks. The new case is a fresh **Initial** case; its Case card does not link to PA-1002. |
 | P5.12 | In Swagger call `POST /v1/provider/cases/precheck` with the two check ids and `procedure_codes` | `{"ok": false, "problems": [...]}` listing the same conflicts; nothing is created or used up. |
-| P5.13 | In Swagger, try to create the duplicate anyway (skip the UI) | 422 with the same `DUPLICATE_CASE_IN_REVIEW` / `DATE_COVERED_BY_EXISTING_CASE` error: the rule is enforced by the server, not just the UI. |
-| P5.14 | After the admin and reviewer decide your new case as affirm | The window rule now applies instead: no new case for those CPTs from today through that case's date of service. |
+| P5.13 | In Swagger, try to create the duplicate anyway (skip the UI) | 422 with the same `DUPLICATE_CASE_IN_REVIEW` / `DUPLICATE_CASE_WITHIN_WINDOW` error: the rule is enforced by the server, not just the UI. |
+| P5.14 | After the admin and reviewer decide your new case as affirm | The window rule now applies instead: no new Initial case for those CPTs from that case's creation day through creation day + 15 days. |
+| P5.15 | As **FACILITY-2 front desk**, after PA-1001's letters are **sent** (non-affirm), repeat P5.7 | Blocked with `DUPLICATE_CASE_WITHIN_WINDOW`; this time the message says *status non affirm* and ends *If you disagree with its decision, file a resubmission with its UTN instead.* |
+
+---
+
+### 3.6b Resubmission: challenging a non-affirm decision
+
+A provider who disagrees with a **non-affirm** decision creates a new case with request type **Resubmission** and the **UTN** of the non-affirmed case (the UTN is on the letter). The rules:
+
+* **Same facility, same physician, same member** as the challenged case.
+* The **date of service is the day after the challenged case was created** (not its date of service). It can therefore be in the past: the "not in the past" rule is waived for resubmissions.
+* The UTN can be used until **15 days after the challenged case was created**, inclusive (setting `resubmission_window_days`).
+* Each UTN can be challenged **once**. If the resubmission is non-affirmed too, the next challenge must use **that resubmission's UTN**; the first UTN is then refused (`RESUBMISSION_ALREADY_FILED`).
+* The UTN only works once the admin has **sent the letters**. An unknown UTN, an unsent one, an affirmed case's UTN and another facility's UTN all give the same answer, `RESUBMISSION_UTN_NOT_FOUND`, so nothing is revealed.
+* The duplicate rule of section 3.6 does not apply to a resubmission (it would otherwise be blocked by the case it challenges).
+* The database backs this up: a Resubmission must name its previous case (check constraint) and a case can have only one resubmission (unique index).
+
+In the wizard, **step 1** starts with **Request type**: *Initial* or *Resubmission*. Choosing Resubmission shows a **UTN of the non-affirmed case** box and a **Look up** button. After the lookup the physician NPI is filled in and the date of service is fixed to the required day (read-only), with the challenged case number and a **valid until** date shown. The member is entered again in step 2 and must match. Priority is chosen in step 3 as for any case. The case page shows *Request type* and, for a resubmission, *resubmission of PA-…*.
+
+*Sign in as **FACILITY-2 front desk**. These tests need PA-1001 decided **non-affirm with its letters sent** (section 2.6; do the admin step A4 for it first). Today = 2026-11-25 and PA-1001 was created today, so its resubmission date of service is **2026-11-26** and its UTN works until **2026-12-10**. Copy PA-1001's UTN (`UT26…`) from its details page.*
+
+| # | Try this | Expected |
+|---|---|---|
+| P7.1 | New request → step 1 → **Request type: Resubmission**, paste PA-1001's UTN → **Look up** | The physician NPI is filled in (PHYSICIAN-2A, `2000000218`), the date of service shows **2026-11-26** and cannot be edited, and the box shows *PA-1001* and *valid until 2026-12-10*. |
+| P7.2 | Happy path: **Check eligibility** → step 2: MEMBER 2A (`4F67G89HJ01`, 1953-04-17) → step 3: `64483`, `M54.16`, a requester → step 4: PDF → **Create case** | Created (no duplicate warning at step 3 although PA-1001 has the same physician, member and CPT). The case page shows *Request type: Resubmission* and *resubmission of PA-1001*; date of service 2026-11-26. |
+| P7.3 | Past date of service: set the computer's date to **2026-11-30** (before 2026-12-10) and repeat P7.1-P7.2 with another non-affirmed case, or read the automated test | Accepted although 2026-11-26 is in the past. Automated: `test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed`. |
+| P7.4 | Wrong date (Swagger): `POST /v1/provider/eligibility/provider` with `previous_utn` = PA-1001's UTN and `date_of_service` **2026-11-30** | 422 `RESUBMISSION_DATE_OF_SERVICE`: *The date of service of a resubmission is the day after case PA-1001 was created: 2026-11-26.* |
+| P7.5 | Wrong physician: same call, physician `2000000234` (PHYSICIAN-2C, also approved for Part B) | 422 `RESUBMISSION_DETAILS_MISMATCH` on `physician_npi`: *must have the same physician as case PA-1001*. |
+| P7.6 | Wrong member: in step 2 of a resubmission enter **MEMBER 2B** (`5Y78A90CD12`, 1957-06-21) | `RESUBMISSION_DETAILS_MISMATCH` on `member_number` (*must have the same member as case PA-1001*). MEMBER 2B's expired coverage is reported too, in the same list. |
+| P7.7 | Unknown UTN: Look up `UT0000000000`; then PA-1003's UTN (affirmed, sent); then a FACILITY-1 UTN (as FACILITY-2); then the UTN of a non-affirmed case whose letters are still held | Every time the same red message and `RESUBMISSION_UTN_NOT_FOUND`: nothing tells you whether the case exists, who owns it or what was decided. |
+| P7.8 | Expired: set the computer's date to **2026-12-10**, Look up PA-1001's UTN (before P7.2 is done, or with another non-affirmed case); then **2026-12-11** | 2026-12-10 still works (inclusive). 2026-12-11: `RESUBMISSION_WINDOW_CLOSED`, *could be used until 2026-12-10*; a new Initial request is needed. Automated: `test_the_utn_expires_15_days_after_the_case_was_created`. |
+| P7.9 | After P7.2, Look up PA-1001's UTN again | `RESUBMISSION_ALREADY_FILED`: *Case PA-1001 was already challenged by resubmission PA-1004 ... use the UTN of PA-1004*. (Case numbers shift if you made extra cases.) |
+| P7.10 | Chain: as admin, have the resubmission (PA-1004) decided **non-affirm** and send its letters. Then as FACILITY-2 Look up **PA-1001's** UTN, then **PA-1004's** UTN | PA-1001's UTN: `RESUBMISSION_ALREADY_FILED`. PA-1004's UTN: accepted, with the date of service **the day after PA-1004 was created** and a valid-until date 15 days after PA-1004's creation. Creating it gives a second resubmission (*resubmission of PA-1004*). |
+| P7.11 | Request type **Initial** with a UTN, or **Resubmission** with the UTN box empty (Swagger `POST /v1/provider/cases`) | 422 `RESUBMISSION_UTN_REQUIRED` in both cases: a resubmission needs a UTN, and a UTN is only accepted together with request type Resubmission. |
+| P7.12 | Swagger `POST /v1/provider/resubmission/lookup` `{"utn": "<PA-1001's UTN>"}` | 200 with previous case number, physician, member, `required_date_of_service`, `valid_until` and `problems: []`. A UTN that cannot be resubmitted gives 422. |
 
 ---
 
@@ -1189,7 +1225,7 @@ The member's version has the same procedure lines but **no `Reason:` lines** and
 | **Same message for unknown / wrong / not-yours member** | No probing for patient numbers | P2.2-P2.5 |
 | **Time zones** | "Date of service not in the past" uses *today in the facility's own time zone*, so a Honolulu office (FACILITY-2) is not judged by Eastern or UTC time | Automated test `test_today_is_judged_in_the_facilitys_own_timezone` fixes a moment where Hawaii is still on Nov 25 while the US east coast is already Nov 26 |
 | **The diagnosis must suit the primary CPT** | UI dropdown shows only paired ICD-10s; the server refuses any other (`DIAGNOSIS_NOT_VALID_FOR_PROCEDURE`) | P3.12-P3.17 |
-| **No duplicate or overlapping cases** | Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision refused from today through its date of service; dismissals never block; a per-combination database lock makes it race-proof | P5.x; `backend/tests/test_concurrency.py` |
+| **No duplicate or overlapping cases** | Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision (affirm or non-affirm) refused for 15 days counted from the day it was created (day 16 is allowed); dismissals never block; a per-combination database lock makes it race-proof | P5.x; `backend/tests/test_concurrency.py` |
 | **A physician must be part of the facility, and both must hold the chosen Medicare part** | Checked in step 1 on the server; the database repeats the check when a case is inserted (a Part B enrollment cannot back a Part A case) | P1.3-P1.9; `backend/tests/test_parts_and_affiliation.py`; `backend/tests/test_db_integrity` style raw-SQL attempt in the last test of that file |
 | **Wizard cannot be skipped** | `POST /cases` needs two passing, fresh, unused check ids | P3.10; or call the endpoint in Swagger with made-up ids → *No provider eligibility check with this id was run by you.* |
 | **Retries are safe (idempotency)** | The same `Idempotency-Key` + same body returns the original case (HTTP 200, header `Idempotent-Replayed: true`); same key + different body is 409 | Swagger (the UI sends a fresh key per click); automated tests |
@@ -1209,7 +1245,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 ### Provider portal
 - [ ] **P4.9-P4.11** Provider list filtered by physician; full details page; held case reveals nothing
 - [ ] **R0.1-R0.2** Reviewer filters and details page
-- [ ] **P3.19-P3.24** Extended fields: priority + SLA, resubmission link, end date, unit limit, modifier, internal-only review fields
+- [ ] **P3.19-P3.24** Extended fields: priority + SLA (standard 3 days, expedited 2), request type, end date, unit limit, modifier, internal-only review fields
 - [ ] **A2.1-A2.2** Admin folders and counts (Unassigned, Open, Affirmed, Non-affirmed, Dismissed, All)
 - [ ] **A2.3-A2.4** Search by case ID and filter by CPT code
 - [ ] **A2.5-A2.7** Cases move between folders; letters-awaiting filter
@@ -1247,11 +1283,18 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **P3.15-P3.16** A diagnosis that no longer fits is cleared; unknown / not-required CPT offers none
 - [ ] **P3.17-P3.18** Server refuses an unpaired diagnosis; only the primary CPT decides
 - [ ] **P5.1-P5.3** Same patient + physician + CPT while a case is ready for review: refused whatever the date; any shared CPT counts
-- [ ] **P5.4-P5.6** After a decision: refused from today through that case's date of service (inclusive), allowed the day after
+- [ ] **P5.4-P5.6** After a decision: refused from the earlier case's creation day through creation day + 15 (whatever the new date of service), allowed again on day 16
 - [ ] **P5.7** A decided case with held letters blocks but does not reveal its outcome
 - [ ] **P5.8-P5.10** Different member / different physician / different facility are not blocked
-- [ ] **P5.11** A dismissed case does not block (and the new case is a resubmission)
-- [ ] **P5.12-P5.14** Precheck endpoint, server enforcement without the UI, the window after your own decision
+- [ ] **P5.11** A dismissed case does not block (the new case is a fresh Initial case)
+- [ ] **P5.12-P5.15** Precheck endpoint, server enforcement without the UI, the window after your own decision, a visible non-affirm points to the resubmission route
+- [ ] **P7.1-P7.2** Resubmission happy path: UTN lookup fills physician and a fixed date of service (the day after the challenged case was created); the case shows *resubmission of PA-…*
+- [ ] **P7.3** A resubmission may have a date of service in the past
+- [ ] **P7.4-P7.6** Wrong date of service, physician or member refused with a specific code
+- [ ] **P7.7** Unknown, unsent, affirmed or another facility's UTN all give the same "not found"
+- [ ] **P7.8** UTN usable through 15 days after the challenged case was created, refused from day 16
+- [ ] **P7.9-P7.10** One challenge per UTN; a second challenge uses the first resubmission's UTN
+- [ ] **P7.11-P7.12** Request type and UTN must agree; lookup endpoint
 - [ ] **P4.1-P4.6** Cases list, detail, held vs released view, letter + PDF download, facility-level sharing, isolation between facilities
 
 - [ ] **P6.1-P6.5** Physician request: Part A/B details, facility approval, admin approval, then usable in the wizard
@@ -1323,7 +1366,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 | `procedure_diagnosis_pairs` | dimension | Which diagnoses are accepted for which CPT/HCPCS: drives the dropdown **and** a server rule | seed |
 | `eligibility_checks` | evidence | Result of wizard step 1 (with the chosen **Medicare part**) and step 2 (kept even when failed); usable by exactly one case | steps 1, 2 |
 | `documents` | evidence | Uploaded PDF metadata (hash, size, storage key) | step 4 |
-| **`cases`** | **fact (thin)** | Unique id, **case number, case name, status, UTN**, plus the extended case fields: **case type, request type (Initial / Resubmission, linked to the dismissed case), priority, due date (SLA), claim id, created via, service end date** | create, decision |
+| **`cases`** | **fact (thin)** | Unique id, **case number, case name, status, UTN**, plus the extended case fields: **case type, request type (Initial / Resubmission, a resubmission linked to the non-affirmed case it challenges), priority, due date (SLA: standard 3 days, expedited 2, low 14), claim id, created via, service end date** | create, decision |
 | **`case_metadata`** | **fact** | **One FK to every dimension**, **Medicare part**, evidence, assignment, decision, UTN, who/when, plus the extended metadata fields: **place-of-service code (generated), in-review time, updated at / by, version** | create, claim/assign, decision |
 | `case_procedures` | fact lines | Primary + additional CPT/HCPCS, units, **modifier**, per-line decision, reason and **decision date** | create, decision |
 | `letters` | output | Provider and member letter text + **tracking ID**; immutable | decision |
@@ -1359,10 +1402,11 @@ Every route requires one named permission; anything else returns 403.
 | Provider | `GET /v1/provider/context` | Facility, its physicians and requesters |
 | | `GET /v1/provider/reference/procedure-codes?q=` · `.../diagnosis-codes?procedure_code=64483` | Code search; diagnoses accepted for a CPT |
 | | `POST /v1/provider/cases/precheck` | Early duplicate warning (changes nothing) |
-| | `POST /v1/provider/eligibility/provider` | Step 1 (body: `facility_npi`, `physician_npi`, **`part_type` A/B**, `place_of_service`, `date_of_service`) |
+| | `POST /v1/provider/resubmission/lookup` (body: `utn`) | Resubmission: previous case number, physician, member, `required_date_of_service`, `valid_until`, `problems` (422 if the UTN cannot be resubmitted) |
+| | `POST /v1/provider/eligibility/provider` | Step 1 (body: `facility_npi`, `physician_npi`, **`part_type` A/B**, `place_of_service`, `date_of_service`, optional `previous_utn` for a resubmission) |
 | | `POST /v1/provider/eligibility/member` | Step 2 |
 | | `POST /v1/provider/documents` | Step 4 upload (multipart `file`) |
-| | `POST /v1/provider/cases` | Create the case (`Idempotency-Key` header supported) |
+| | `POST /v1/provider/cases` | Create the case (`Idempotency-Key` header supported; `request_type` `Initial` (default) or `Resubmission` with `previous_utn`) |
 | | `GET /v1/provider/cases` · `/cases/{id}` · `/cases/{id}/letter/download` | List, detail, letter PDF (after release) |
 | Reviewer | `GET /v1/reviewer/queue` · `/cases` (`?scope=all` for every case, read-only) · `/cases/{id}` (any case) | Lists and detail |
 | | `POST /v1/reviewer/cases/{id}/claim` | Atomic claim |
@@ -1388,7 +1432,7 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 
 ## 12. Automated tests, reset and troubleshooting
 
-`make test` runs **384 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
+`make test` runs **397 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -1400,8 +1444,9 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 | `test_letters.py` | 16 | Tracking ids, fax outbox, dispatch, retries, no-fax-number, PDF downloads |
 | `test_visibility.py` | 13 | Who sees what, notes never reach members, document access, pagination |
 | `test_db_integrity.py` | 8 | Raw-SQL attacks on the guarantees ("affirmed by nobody", append-only tables) |
-| `test_diagnosis_and_duplicates.py` | 25 | Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, decided-case date window, dismissals, held letters not leaked, precheck |
-| `test_case_fields.py` | 23 | Extended fields: priority and SLA due date, resubmission linking, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields |
+| `test_diagnosis_and_duplicates.py` | 25 | Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, the 15-day window from the creation day after a decision, dismissals, held letters not leaked, precheck |
+| `test_case_fields.py` | 23 | Extended fields: priority and SLA due date, a case after a dismissal is a fresh Initial case, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields |
+| `test_resubmission.py` | 11 | Challenging a non-affirm by its UTN: day-after date of service (also in the past), 15-day UTN window, one challenge per UTN, chain through the resubmission's own UTN, same physician and member, unknown / unsent / affirmed / foreign UTNs all "not found", the lookup endpoint |
 | `test_case_details.py` | 13 | Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release) |
 | `test_auth.py` | 18 | Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password |
 | `test_registry.py` | 58 | A facility request that creates nothing until an admin approves (public endpoint, validation, duplicates, reject), admin drill-downs, facilities never seeing each other, physician request → facility approval → admin approval (and rejection with reason, no jumping the queue, only your own facility), member approved by facility or a physician with no admin, validation, duplicates without leaks, verification queue, a brand-new provider + physician + member completing the whole wizard, DB guards, append-only audit |
@@ -1441,7 +1486,9 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 | **Medicare Part A / Part B** | Hospital / outpatient-and-physician coverage. In this POC a case is opened for ONE part and both the facility and the physician must be enrolled in it |
 | **MAC** | Medicare Administrative Contractor (the regional processor named on an enrollment) |
 | **Affirm / Non-affirm / Dismissal** | Approved / not approved / closed without a clinical decision |
-| **UTN** | Unique Tracking Number issued for an affirm or non-affirm decision |
+| **UTN** | Unique Tracking Number issued for an affirm or non-affirm decision. The UTN of a non-affirmed case is what a provider quotes to resubmit |
+| **Resubmission** | A new case of request type Resubmission that challenges a non-affirm decision by its UTN: same facility, physician and member; date of service = the day after the challenged case was created; allowed until 15 days after that day; one challenge per UTN (a further challenge uses the resubmission's own UTN) |
+| **Review due date (SLA)** | The date a review is due, set from the priority when the case is created: standard 3 days, expedited 2 days (low 14, not offered in the wizard) |
 | **Dimension / fact table** | Reference data describing who/what vs the central record (`case_metadata`) that points to it |
 | **Facility request** | A public ask to join as a facility. Creates nothing until an admin approves; approval creates the facility, its first login and its enrollments |
 | **Physician approval chain** | A physician added by staff must be approved by the facility, then by admin; only then are their Medicare details approved and can they be the rendering physician |

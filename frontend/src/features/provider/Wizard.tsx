@@ -11,6 +11,7 @@ import {
   type MemberElig,
   type ProviderContext,
   type ProviderElig,
+  type ResubmissionLookup,
 } from "../../api/types";
 import { OkBadge } from "../../components/badges";
 import { ErrorBox, Reasons } from "../../components/feedback";
@@ -94,6 +95,9 @@ export function Wizard({
   const [busy, setBusy] = useState(false);
 
   // step 1
+  const [requestType, setRequestType] = useState<"Initial" | "Resubmission">("Initial");
+  const [utn, setUtn] = useState("");
+  const [lookup, setLookup] = useState<{ utn: string; result: ResubmissionLookup }>();
   const [facilityNpi, setFacilityNpi] = useState("");
   const [physicianNpi, setPhysicianNpi] = useState("");
   const [part, setPart] = useState("B");
@@ -132,16 +136,20 @@ export function Wizard({
   const tz = ctx.data?.facility.timezone ?? "UTC";
   const today = todayIn(tz);
   const maxDos = addMonths(today, 12);
-  const dos = dosInput || addDays(today, 21);
+  const isResub = requestType === "Resubmission";
+  const found = isResub && lookup?.utn === utn.trim() ? lookup.result : undefined; // the lookup for the UTN now typed
+  // A resubmission's date of service is fixed: the day after the challenged case was created.
+  const dos = found ? found.required_date_of_service : dosInput || addDays(today, 21);
   const dosProblem =
-    dos < today
+    dos < today && !isResub
       ? `Back dates are not allowed. Today at your facility is ${today}; choose today or later.`
       : dos > maxDos
         ? `Too far ahead. The latest allowed date is ${maxDos} (12 months).`
         : undefined;
 
   // A check is only valid for exactly the details it was run with. Edit anything and the result is stale: re-check.
-  const provKey = JSON.stringify([fNpi.trim(), physicianNpi.trim(), part, place, dos]);
+  const previousUtn = isResub ? utn.trim() : undefined;
+  const provKey = JSON.stringify([fNpi.trim(), physicianNpi.trim(), part, place, dos, previousUtn]);
   const prov = provChecked?.key === provKey ? provChecked.result : undefined;
   const provStale = !!provChecked && !prov;
   const memKey = JSON.stringify([
@@ -150,6 +158,7 @@ export function Wizard({
     m.last_name.trim(),
     m.date_of_birth,
     prov?.date_of_service,
+    previousUtn,
   ]);
   const mem = memChecked?.key === memKey ? memChecked.result : undefined;
   const memStale = !!memChecked && !mem;
@@ -185,7 +194,7 @@ export function Wizard({
   const allCodes = [primaryCode, ...extra.map((x) => x.code.trim().toUpperCase())].filter((c) => c.length >= 5);
   const codesKey = JSON.stringify(allCodes);
   useEffect(() => {
-    if (step !== 2 || !prov || !mem || !primaryCode) {
+    if (step !== 2 || !prov || !mem || !primaryCode || isResub) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDup(undefined);
       return;
@@ -216,6 +225,25 @@ export function Wizard({
     setPart(p);
     setPlace(PLACES_BY_PART[p][0][0]);
   };
+  const chooseRequestType = (t: "Initial" | "Resubmission") => {
+    setRequestType(t);
+    setUtn("");
+    setLookup(undefined);
+    setDosInput("");
+    setProvChecked(undefined);
+    setMemChecked(undefined);
+  };
+  const lookUpUtn = () =>
+    run(async () => {
+      const result = await api<ResubmissionLookup>("/v1/provider/resubmission/lookup", {
+        method: "POST",
+        body: { utn: utn.trim() },
+      });
+      setLookup({ utn: utn.trim(), result });
+      setPhysicianNpi(result.physician_npi);
+      setProvChecked(undefined);
+      setMemChecked(undefined);
+    });
   const checkProvider = () =>
     run(async () => {
       const result = await api<ProviderElig>("/v1/provider/eligibility/provider", {
@@ -226,6 +254,7 @@ export function Wizard({
           part_type: part,
           place_of_service: place,
           date_of_service: dos,
+          ...(previousUtn ? { previous_utn: previousUtn } : {}),
         },
       });
       setProvChecked({ key: provKey, result });
@@ -235,7 +264,7 @@ export function Wizard({
     run(async () => {
       const result = await api<MemberElig>("/v1/provider/eligibility/member", {
         method: "POST",
-        body: { ...m, date_of_service: prov!.date_of_service },
+        body: { ...m, date_of_service: prov!.date_of_service, ...(previousUtn ? { previous_utn: previousUtn } : {}) },
       });
       setMemChecked({ key: memKey, result });
     });
@@ -259,9 +288,12 @@ export function Wizard({
           clinical_note: note || null,
           priority,
           service_request_end_date: endDate || null,
+          request_type: requestType,
+          ...(previousUtn ? { previous_utn: previousUtn } : {}),
         },
       });
       onCreated(created);
+      chooseRequestType("Initial");
       setStep(0);
       setProvChecked(undefined);
       setMemChecked(undefined);
@@ -307,6 +339,40 @@ export function Wizard({
           </p>
           <div className="row">
             <label>
+              Request type
+              <select
+                value={requestType}
+                onChange={(e) => chooseRequestType(e.target.value as "Initial" | "Resubmission")}
+              >
+                <option value="Initial">Initial request</option>
+                <option value="Resubmission">Resubmission (challenge a non-affirm decision)</option>
+              </select>
+            </label>
+            {isResub && (
+              <label>
+                UTN of the non-affirmed case
+                <input placeholder="from the non-affirm letter" value={utn} onChange={(e) => setUtn(e.target.value)} />
+              </label>
+            )}
+            {isResub && (
+              <div className="fixed" style={{ alignSelf: "end" }}>
+                <button className="ghost" disabled={busy || !utn.trim()} onClick={lookUpUtn}>
+                  Look up
+                </button>
+              </div>
+            )}
+          </div>
+          {isResub && found && (
+            <div className="hold">
+              Challenging <strong>{found.previous_case_number}</strong> ({found.physician_name}, {found.member_name}).
+              The UTN can be used until {found.valid_until}. The date of service is fixed to{" "}
+              <strong>{found.required_date_of_service}</strong>, the day after that case was created. Use the same
+              physician and enter the same member in step 2.
+              <Reasons items={found.problems} />
+            </div>
+          )}
+          <div className="row">
+            <label>
               Facility NPI
               <input value={fNpi} onChange={(e) => setFacilityNpi(e.target.value)} />
             </label>
@@ -350,7 +416,14 @@ export function Wizard({
             </label>
             <label>
               Planned date of service
-              <input type="date" value={dos} min={today} max={maxDos} onChange={(e) => setDosInput(e.target.value)} />
+              <input
+                type="date"
+                value={dos}
+                min={isResub ? undefined : today}
+                max={maxDos}
+                disabled={!!found}
+                onChange={(e) => setDosInput(e.target.value)}
+              />
             </label>
           </div>
           {dosProblem && <div className="err">{dosProblem}</div>}
@@ -393,7 +466,11 @@ export function Wizard({
             </div>
           </div>
           <div className="form-actions">
-            <button className="primary" disabled={busy || !physicianNpi.trim() || !!dosProblem} onClick={checkProvider}>
+            <button
+              className="primary"
+              disabled={busy || !physicianNpi.trim() || !!dosProblem || (isResub && !found)}
+              onClick={checkProvider}
+            >
               Check eligibility
             </button>
           </div>

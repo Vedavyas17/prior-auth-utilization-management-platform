@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -38,6 +38,12 @@ class ProviderEligibilityIn(BaseModel):
         description="Part A: hospital_outpatient. Part B: physician_office, ambulatory_surgery_center or home."
     )
     date_of_service: date = Field(description="Today or later, at most 12 months ahead (facility's local calendar).")
+    previous_utn: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Resubmission only: the UTN of the non-affirmed case being challenged. The date of service must "
+        "then be the day after that case was created (the 'today or later' rule does not apply).",
+    )
 
 
 class EnrollmentOut(BaseModel):
@@ -91,6 +97,9 @@ class MemberEligibilityIn(BaseModel):
     last_name: str = Field(max_length=100)
     date_of_birth: date
     date_of_service: date
+    previous_utn: str | None = Field(
+        default=None, max_length=40, description="Resubmission only: the UTN of the non-affirmed case being challenged."
+    )
 
 
 class MemberSummary(BaseModel):
@@ -149,11 +158,36 @@ class CreateCaseIn(BaseModel):
     clinical_note: str | None = Field(default=None, description="Optional note. Internal; never shown to members.")
     priority: Priority = Field(
         default=Priority.STANDARD,
-        description="standard (default) or expedited. Sets the review due date (the SLA window comes from Settings).",
+        description="standard (default, due in 3 days) or expedited (due in 2 days). The windows come from Settings.",
+    )
+    request_type: Literal["Initial", "Resubmission"] = Field(
+        default="Initial",
+        description="Initial (default), or Resubmission to challenge a non-affirm decision: then `previous_utn` is "
+        "required and the date of service is the day after the challenged case was created.",
+    )
+    previous_utn: str | None = Field(
+        default=None, max_length=40, description="Resubmission only: the UTN of the non-affirmed case being challenged."
     )
     service_request_end_date: date | None = Field(
         default=None, description="Optional last day of a multi-day service; blank for a single-day service."
     )
+
+
+class ResubmissionLookupIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    utn: str = Field(max_length=40, description="The UTN on the non-affirm letter.")
+
+
+class ResubmissionLookupOut(BaseModel):
+    previous_case_number: str
+    previous_case_created: date
+    physician_npi: str
+    physician_name: str
+    member_number: str
+    member_name: str
+    required_date_of_service: date = Field(description="The day after the challenged case was created.")
+    valid_until: date = Field(description="Last day this UTN can be used for a resubmission.")
+    problems: list[ErrorDetail] = Field(description="Why a resubmission cannot be filed right now, if it cannot.")
 
 
 class PrecheckIn(BaseModel):

@@ -142,6 +142,7 @@ Sign in as `facility1.frontdesk` unless stated. Default date of service is today
 | W14 | FACILITY-2: PHYSICIAN-2B, Part B | Physician red: "it does not cover the date of service" (expired) | ☐ |
 | W15 | FACILITY-2: PHYSICIAN-2C, Part B | Eligible (the missing fax matters later) | ☐ |
 | W16 | FACILITY-2's "today": compare the date picker's minimum with your own clock late in the evening | It is Hawaii's calendar date, not yours | ☐ |
+| W17 | Step 1 starts with **Request type**: Initial or Resubmission. Pick Resubmission | A "UTN of the non-affirmed case" box and a **Look up** button appear; the date picker is replaced by the fixed date after a lookup (rows RS1 to RS10 in section 14) | ☐ |
 
 ---
 
@@ -181,7 +182,7 @@ Sign in as `facility1.frontdesk` unless stated. Default date of service is today
 | C13 | An empty file; a file over 10 MB | "The file is empty" / "larger than 10 MB" | ☐ |
 | C14 | Priority **Standard** vs **Expedited**; an optional service end date before the date of service | Summary shows the priority; an end date before the date of service is refused ("must be from the date of service to 12 months after it") | ☐ |
 | C15 | **Create case** with valid data | Green box "Case **PA-xxxx** created. Status: Ready for review." The Cases tab count goes up | ☐ |
-| C16 | Open the new case | Details page: facility, physician, patient, **Created by**, date and place of service, Part, **Submission ID**, procedures, the PDF (Open PDF works), timeline "Case submitted", **Priority / Review due** (standard = 7 days, expedited = 2 days) | ☐ |
+| C16 | Open the new case | Details page: facility, physician, patient, **Created by**, date and place of service, Part, **Submission ID**, procedures, the PDF (Open PDF works), timeline "Case submitted", **Priority / Review due** (standard = 3 days, expedited = 2 days; the wizard shows "Standard (review due in 3 days)" and "Expedited (review due in 2 days)") | ☐ |
 | C17 | Double-click **Create case** quickly (or in Swagger send the same body with the same `Idempotency-Key` twice) | Only **one** case; the replay returns the original (header `Idempotent-Replayed: true`). Same key with a different body gives 409 | ☐ |
 | C18 | Use the same eligibility checks twice (Swagger) | "That eligibility check was already used to create a case" | ☐ |
 | C19 | Swagger: skip the wizard and `POST /v1/provider/cases` with made-up check ids | Refused: "No provider eligibility check with this id was run by you" | ☐ |
@@ -218,9 +219,10 @@ With PA-1000 open (ready for review): FACILITY-1, PHYSICIAN-1A, MEMBER-1A, CPT 6
 | D3 | Same CPT and physician, **different member** (2K45M67NP89) | Allowed: a different member is not a duplicate | ☐ |
 | D4 | Same CPT and member, **different physician**: PHYSICIAN-1B, **Part A**, Hospital outpatient, 1C34A56EH78, CPT 64483 | Allowed (the physician is part of the combination) | ☐ |
 | D5 | The **additional** CPT 64484 of PA-1000 as the new case's primary | Refused: any CPT in common counts, so a case cannot be split to dodge the rule | ☐ |
-| D6 | After PA-1000 is **affirmed**: try the same combination again for a date between today and PA-1000's date of service (inclusive) | Refused: "already covers CPT 64483 ... A new case cannot have a date of service from today through <PA-1000's date>" with the fix "Choose a date after ..." | ☐ |
-| D7 | The same combination with a date of service **after** that date | Allowed | ☐ |
-| D8 | **Dismissed** case (PA-1002 after step 10): create a new case for the same facility, physician, patient and CPT | Allowed (a dismissal never blocks) and the new case is a **Resubmission**: its Case card says "resubmission of PA-1002" | ☐ |
+| D6 | After PA-1000 is **affirmed**: try the same combination again (Initial) with **any** date of service, e.g. the default and one far in the future | Refused both times: "Case PA-1000 (status affirm) was created on <day> ... A new request is not accepted until <creation day + 16>". The window counts from the day PA-1000 was **created**, not from a date of service. Code `DUPLICATE_CASE_WITHIN_WINDOW` | ☐ |
+| D7 | Day 16: set the computer's date to PA-1000's creation day + 15 (still refused), then + 16 | Refused on day 15, allowed on day 16. By hand this needs the clock moved (restore it afterwards); otherwise rely on the automated test `test_after_a_decision_no_new_initial_case_for_15_days_from_its_creation` (covers affirm and non-affirm) | ☐ |
+| D8 | **Dismissed** case (PA-1002 after step 10): create a new case for the same facility, physician, patient and CPT | Allowed (a dismissal never blocks); the new case is a fresh **Initial** case, not linked to PA-1002 | ☐ |
+| D11 | As FACILITY-2, PA-1001 non-affirm with letters sent: same combination again (Initial) | Refused with `DUPLICATE_CASE_WITHIN_WINDOW`; the message says the case is non-affirm and tells you to file a resubmission with its UTN | ☐ |
 | D9 | Admin > Members > add 1C34A56EH78 (MEMBER, 1A, 1948-03-14) to **FACILITY-2** (links the existing patient). Then FACILITY-2 creates a 64483 case for MEMBER 1A with PHYSICIAN-2A | Allowed: FACILITY-1's case for the same patient does not block another facility | ☐ |
 | D10 | A decided case whose letters are **still held** | The refusal message shows it as "ready for review" (the outcome is not leaked) | ☐ |
 
@@ -238,7 +240,7 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 | A4 | Copy PA-1000's **Submission ID** into the search | Finds PA-1000 (also works lower case and as a prefix) | ☐ |
 | A5 | **CPT code** dropdown > 64483 | Only cases with a 64483 line (PA-1000, PA-1001). Tab counts follow the filter. Choose 64484: PA-1000 (an *additional* line counts) | ☐ |
 | A6 | **Physician** and **Facility** filters, and *Clear filters* | The list and the tab counts narrow and widen | ☐ |
-| A7 | The **Priority / due** column | PA-1001 shows *expedited* due in about 2 days; the others *standard* in about 7 days | ☐ |
+| A7 | The **Priority / due** column | PA-1001 shows *expedited* due in about 2 days; the others *standard* in about 3 days | ☐ |
 | A8 | Open **PA-1002** > assign to REVIEWER-1 with the reason `balance load` | Back in the list (**All cases** link): PA-1002 left **Unassigned** (now 3) and is in **Open** with REVIEWER-1; version goes up; the timeline shows "Assigned to reviewer" | ☐ |
 | A9 | Assign without a reason | Button stays disabled | ☐ |
 | A10 | In the **assign** card of PA-1002 pick **REVIEWER-2** (any reviewer is in the list) with a reason | Allowed: there is no reviewer-patient restriction. The audit trail shows *reassigned* from REVIEWER-1 to REVIEWER-2 | ☐ |
@@ -326,12 +328,23 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 
 | # | Do this | You should see | ✔ |
 |---|---|---|---|
-| U1 | After PA-1002 is dismissed (V10) create a new case for FACILITY-1, PHYSICIAN-1B, MEMBER-1B, CPT 22514 | Request type **Resubmission**, linked to PA-1002 | ☐ |
+| U1 | After PA-1002 is dismissed (V10) create a new case for FACILITY-1, PHYSICIAN-1B, MEMBER-1B, CPT 22514 | Allowed, and it is a fresh **Initial** case (no link to PA-1002) | ☐ |
 | U2 | Case card on any case | Case type *Prior authorization*, request type, priority, review due, created via *portal*, **Submission ID** | ☐ |
 | U3 | Place of service **code**: office 11, hospital outpatient 22 | Shown on the details page (PA-1000: 11; PA-1002: 22) | ☐ |
 | U4 | Admin details: "Record version" | `v1` at submission, `v2` after assign/claim, `v3` after the decision; "In review since" appears once a reviewer holds it | ☐ |
 | U5 | Procedure table | Modifier column (blank unless set); per-line **decision date** after the decision | ☐ |
+| RS1 | FACILITY-2, PA-1001 non-affirm with **letters sent**: new request, step 1, **Request type: Resubmission**, paste PA-1001's UTN, **Look up** | Physician NPI filled in; date of service fixed (read-only) to the **day after PA-1001 was created**; PA-1001 and a "valid until" date (creation day + 15) shown | ☐ |
+| RS2 | Finish it: step 2 MEMBER 2A again, step 3 CPT 64483, step 4 PDF, **Create case** | Created, with no duplicate warning. Case page: Request type **Resubmission**, "resubmission of PA-1001" | ☐ |
+| RS3 | A resubmission whose date of service has already passed (move the clock a few days forward, still within 15 days) | Accepted: the not-in-the-past rule is waived. Not testable without moving the clock; see `test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed` | ☐ |
+| RS4 | Swagger, step 1 with `previous_utn` and a different date of service | 422 `RESUBMISSION_DATE_OF_SERVICE`, naming the required day | ☐ |
+| RS5 | Step 1 with another physician of FACILITY-2 (PHYSICIAN-2C); or step 2 with another member (MEMBER 2B) | `RESUBMISSION_DETAILS_MISMATCH` (physician_npi / member_number) | ☐ |
+| RS6 | Look up an unknown UTN, an affirmed case's UTN (PA-1003), another facility's UTN, an unsent non-affirm UTN | Always the same `RESUBMISSION_UTN_NOT_FOUND`; nothing is revealed | ☐ |
+| RS7 | Look up PA-1001's UTN again after RS2 | `RESUBMISSION_ALREADY_FILED`: use the UTN of the resubmission | ☐ |
+| RS8 | Chain: have the resubmission non-affirmed and its letters sent; look up PA-1001's UTN, then the resubmission's UTN | The first is refused (`RESUBMISSION_ALREADY_FILED`); the resubmission's UTN is accepted, with the day after the resubmission was created as date of service | ☐ |
+| RS9 | UTN age: creation day + 15 still works, + 16 gives `RESUBMISSION_WINDOW_CLOSED` | Needs the clock moved; otherwise `test_the_utn_expires_15_days_after_the_case_was_created` | ☐ |
+| RS10 | Swagger `POST /v1/provider/cases` with request type Resubmission and no UTN (or Initial with a UTN) | 422 `RESUBMISSION_UTN_REQUIRED` | ☐ |
 | U6 | Priority **expedited** on a new case | Due in about 2 days (red "overdue" appears if you wait or change the clock) | ☐ |
+| U7 | Priority **standard** on a new case | Due in about 3 days | ☐ |
 
 ---
 
@@ -374,7 +387,7 @@ Get a token: `cd backend && .venv/bin/python -m scripts.mint_token admin1` (list
 
 | # | Run | You should see | ✔ |
 |---|---|---|---|
-| T1 | `make test` | **384 passed** (each run builds its own throwaway databases) | ☐ |
+| T1 | `make test` | **397 passed** (each run builds its own throwaway databases) | ☐ |
 | T2 | `make lint` | ruff, ESLint, Prettier and the TypeScript check all clean | ☐ |
 | T3 | `make reset` | A clean database with the demo dataset and **zero cases**; the next case you create is **PA-1000** | ☐ |
 | T4 | `make er-diagram` | `docs/ER_DIAGRAM.md` regenerated from the live schema | ☐ |

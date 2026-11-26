@@ -1020,7 +1020,7 @@ The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are th
 </table>
 <hr />
 <h3 id="31-step-1-provider-and-facility-eligibility">3.1 Step 1: provider and facility eligibility</h3>
-<p><strong>You see:</strong> a line telling you which Medicare parts your facility is enrolled in, then six fields:
+<p><strong>You see:</strong> a line telling you which Medicare parts your facility is enrolled in, then a <strong>Request type</strong> choice (<em>Initial</em> or <em>Resubmission</em>; section 3.6b) and six fields:
 <em>Facility NPI</em> (pre-filled, editable), <em>Rendering physician NPI</em> (type any NPI; the list suggests your facility's physicians and their parts),
 <em>Medicare part for this case</em> (Part B / Part A), <em>Place of service</em> (choices depend on the part), <em>Planned date of service</em>, and <strong>Check eligibility</strong>.</p>
 <p><strong>Safeguards you can feel in this step</strong></p>
@@ -1273,7 +1273,7 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 * <code>GET /v1/provider/context</code> supplies the requesters.</p>
 <p><strong>Next</strong> is enabled once a primary CPT, a diagnosis from its list and a requester are chosen <strong>and</strong> no duplicate conflict is shown.</p>
 <h3 id="34-step-4-pdf-and-submit-this-is-where-the-case-is-created">3.4 Step 4: PDF and submit (this is where the case is created)</h3>
-<p><strong>You see:</strong> a file chooser (PDF, max 10 MB), <strong>Priority</strong> (standard: review due in 7 days; expedited: 2 days) and an optional <strong>Service end date</strong>, a <strong>Summary</strong> box, <strong>Create case</strong>. The case also records its type (<code>PA</code>), its request type (<code>Initial</code>, or <code>Resubmission</code> when it follows a <em>dismissed</em> case for the same facility, physician and patient, linked back to it) and that it was created via the portal.</p>
+<p><strong>You see:</strong> a file chooser (PDF, max 10 MB), <strong>Priority</strong> (<em>Standard (review due in 3 days)</em> or <em>Expedited (review due in 2 days)</em>) and an optional <strong>Service end date</strong>, a <strong>Summary</strong> box, <strong>Create case</strong>. The case also records its type (<code>PA</code>), its request type (<code>Initial</code>, or <code>Resubmission</code> when it challenges a non-affirmed case by its UTN, linked back to that case; section 3.6b) and that it was created via the portal.</p>
 <p><strong>Backend, in order</strong> when you click <strong>Create case</strong>:</p>
 <pre class="mermaid">sequenceDiagram
   autonumber
@@ -1464,12 +1464,12 @@ $Q &quot;select action, actor_role, to_status, occurred_at from audit_events whe
 <tr>
 <td>P3.19</td>
 <td>Create a case with <strong>Standard</strong> priority, then another with <strong>Expedited</strong></td>
-<td>The Cases list's <em>Priority / due</em> column shows <em>standard</em> due in 7 days and <em>expedited</em> due in 2 days. The details page has a <strong>Case</strong> card: <em>Prior authorization</em>, request type <em>Initial</em>, priority, review due, created via <em>portal</em>.</td>
+<td>The Cases list's <em>Priority / due</em> column shows <em>standard</em> due in 3 days and <em>expedited</em> due in 2 days. The details page has a <strong>Case</strong> card: <em>Prior authorization</em>, request type <em>Initial</em>, priority, review due, created via <em>portal</em>.</td>
 </tr>
 <tr>
 <td>P3.20</td>
 <td>Admin: have a reviewer decide a case as <strong>Dismissal</strong>; then, as the same facility, create a new case for the same physician, patient and CPT</td>
-<td>The new case is a <strong>Resubmission</strong>: its Case card says <em>resubmission of PA-…</em> (an affirmed or non-affirmed case never makes a resubmission; those block new cases instead, see 3.6).</td>
+<td>The new case is a fresh <strong>Initial</strong> case with no link to the dismissed one. Only a non-affirmed case can be challenged, by a <strong>Resubmission</strong> with its UTN (section 3.6b; P7.x).</td>
 </tr>
 <tr>
 <td>P3.21</td>
@@ -1573,23 +1573,25 @@ units, decision, reason), <strong>Open PDF</strong>, and the <strong>Letter</str
 <hr />
 <h3 id="36-duplicate-and-overlapping-cases-same-facility-physician-member-and-cpt">3.6 Duplicate and overlapping cases (same facility, physician, member and CPT)</h3>
 <p>Two rules stop a provider from submitting the same service twice. Both look for earlier cases with the <strong>same facility, same physician, same member</strong>
-and <strong>at least one CPT/HCPCS code in common</strong> with the new case (so adding a second code to dodge the rule does not work).</p>
+and <strong>at least one CPT/HCPCS code in common</strong> with the new case (so adding a second code to dodge the rule does not work). They apply to a new <strong>Initial</strong> request; a resubmission is covered in section 3.6b.</p>
 <pre class="mermaid">flowchart TD
-  NEW[&quot;New case: facility + physician + member&lt;br/&gt;+ CPT codes + date of service&quot;] --&gt; FIND[&quot;Find earlier cases with the same facility,&lt;br/&gt;physician and member that share a CPT code&lt;br/&gt;(dismissals are ignored)&quot;]
+  NEW[&quot;New Initial case: facility + physician + member&lt;br/&gt;+ CPT codes&quot;] --&gt; FIND[&quot;Find earlier cases with the same facility,&lt;br/&gt;physician and member that share a CPT code&lt;br/&gt;(dismissals are ignored)&quot;]
   FIND --&gt; R{&quot;Status of the earlier case&quot;}
-  R --&gt;|&quot;ready for review&quot;| B1[&quot;REFUSED: DUPLICATE_CASE_IN_REVIEW&lt;br/&gt;whatever the new date of service is&quot;]
-  R --&gt;|&quot;decided: affirm or non-affirm&quot;| W{&quot;New date of service is&lt;br/&gt;from TODAY through the&lt;br/&gt;earlier case's date of service?&quot;}
-  W --&gt;|&quot;yes&quot;| B2[&quot;REFUSED: DATE_COVERED_BY_EXISTING_CASE&lt;br/&gt;fix: choose a date after the earlier date&quot;]
-  W --&gt;|&quot;no, later than that&quot;| OK[&quot;allowed&quot;]
+  R --&gt;|&quot;ready for review&quot;| B1[&quot;REFUSED: DUPLICATE_CASE_IN_REVIEW&lt;br/&gt;whatever its age and whatever the new date of service&quot;]
+  R --&gt;|&quot;decided: affirm or non-affirm&quot;| W{&quot;Is TODAY within 15 days of the day&lt;br/&gt;the earlier case was CREATED?&lt;br/&gt;(creation day through creation day + 15)&quot;}
+  W --&gt;|&quot;yes&quot;| B2[&quot;REFUSED: DUPLICATE_CASE_WITHIN_WINDOW&lt;br/&gt;fix: submit again from day 16&lt;br/&gt;(or file a resubmission if it was non-affirm)&quot;]
+  W --&gt;|&quot;no, day 16 or later&quot;| OK[&quot;allowed&quot;]
   R --&gt;|&quot;no overlapping case&quot;| OK
 </pre>
 <p>Where it is enforced: the wizard warns at <strong>step 3</strong> (<code>POST /v1/provider/cases/precheck</code>, Next disabled); the server refuses again at <strong>create</strong> (the real guarantee), and a database lock per
 facility + physician + member means two simultaneous submissions cannot both slip through (proved by an automated test with real parallel requests).</p>
 <p><strong>Choices worth knowing</strong>
-* <em>Dismissed</em> cases never block: no clinical decision was made and the dismissal letter tells the provider to submit a new request.
+* <em>Dismissed</em> cases never block: no clinical decision was made and the dismissal letter tells the provider to submit a new request. That new case is a fresh Initial case; it is not linked to the dismissed one.
 * A case that is decided but whose letters are <strong>still held</strong> blocks too, but the message calls it <em>ready for review</em> and never reveals the outcome before the admin sends the letters.
-* The window starts <strong>today</strong>, not when the earlier case was created, and ends on the earlier case's <strong>date of service, inclusive</strong>. A decided case whose date of service is already past blocks nothing.</p>
-<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. These tests use the cases from section 2.6; the dates assume PA-1000 was created with the default date of service (2026-12-16).</em></p>
+* The 15 days count from the day the earlier case was <strong>created</strong> (in the facility's own calendar), <strong>not</strong> from any date of service. A case created on 2026-11-25 blocks from 2026-11-25 through 2026-12-10 and a new request is accepted again on 2026-12-11 (day 16). The date of service you type for the new case does not matter.
+* A case that is still <em>ready for review</em> blocks for as long as it stays undecided, however old it is.
+* If the visible outcome is non-affirm, the message tells the provider to file a <strong>resubmission</strong> with the UTN instead (section 3.6b).</p>
+<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. These tests use the cases from section 2.6; they assume the cases were created today, so a decided case blocks through 2026-12-10 and allows a new request from 2026-12-11.</em></p>
 <table>
 <thead>
 <tr>
@@ -1602,7 +1604,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P5.1</td>
 <td>With PA-1000 ready for review (FACILITY-1, PHYSICIAN-1A, MEMBER-1A, <code>64483</code>), start another wizard run for <strong>MEMBER 1A</strong>, same physician, primary <code>64483</code>, <strong>any</strong> date</td>
-<td>At step 3 a red box: <em>Case PA-1000 for the same patient, physician and CPT 64483 is still ready for review (date of service …). A second case cannot be created until it is decided.</em> <strong>Next disabled.</strong> The date does not matter.</td>
+<td>At step 3 a red box: <em>Case PA-1000 for the same patient, physician and CPT 64483 is still ready for review (created 2026-11-25). A second case cannot be created until it is decided.</em> <strong>Next disabled.</strong> The date does not matter.</td>
 </tr>
 <tr>
 <td>P5.2</td>
@@ -1616,18 +1618,18 @@ facility + physician + member means two simultaneous submissions cannot both sli
 </tr>
 <tr>
 <td>P5.4</td>
-<td>After PA-1000 is <strong>affirmed and its letters sent</strong>: MEMBER 1A, PHYSICIAN-1A, primary <code>64483</code>, date <strong>2026-12-10</strong></td>
-<td>Red box: <em>Case PA-1000 (status affirm) already covers CPT 64483 for this patient and physician through 2026-12-16. A new case cannot have a date of service from today (2026-11-25) through 2026-12-16.</em> Fix: <em>Choose a date of service after 2026-12-16.</em> Next disabled.</td>
+<td>After PA-1000 is <strong>affirmed and its letters sent</strong>: MEMBER 1A, PHYSICIAN-1A, primary <code>64483</code>, any date</td>
+<td>Red box: <em>Case PA-1000 (status affirm) was created on 2026-11-25 for the same patient, physician and CPT 64483. A new request is not accepted until 2026-12-11.</em> Fix: <em>Submit again on or after 2026-12-11.</em> Next disabled. Code <code>DUPLICATE_CASE_WITHIN_WINDOW</code>.</td>
 </tr>
 <tr>
 <td>P5.5</td>
-<td>Same, date <strong>2026-11-25</strong> (today) and <strong>2026-12-16</strong> (the earlier date itself)</td>
-<td>Both blocked: the window is inclusive at both ends.</td>
+<td>Same run, try a date of service far in the future (e.g. 2027-06-01) and then a near one</td>
+<td>Blocked both times: the window counts from the day PA-1000 was <strong>created</strong>, not from any date of service.</td>
 </tr>
 <tr>
 <td>P5.6</td>
-<td>Same, date <strong>2026-12-17</strong></td>
-<td><strong>Not blocked</strong> (the day after the covered period).</td>
+<td>Day 16: set the computer's date (the machine running the API) to <strong>2026-12-10</strong>, repeat P5.4; then to <strong>2026-12-11</strong></td>
+<td>2026-12-10 is still blocked (the last blocked day). 2026-12-11 is <strong>allowed</strong>. A hand test cannot move the clock otherwise; the automated test <code>test_after_a_decision_no_new_initial_case_for_15_days_from_its_creation</code> checks days 15 and 16 for both affirm and non-affirm. Restore the date afterwards.</td>
 </tr>
 <tr>
 <td>P5.7</td>
@@ -1652,7 +1654,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P5.11</td>
 <td>After PA-1002 is <strong>dismissed</strong>: FACILITY-1, PHYSICIAN-1B (part A), MEMBER 1B, primary <code>22514</code>, any date</td>
-<td><strong>Not blocked</strong>: a dismissal never blocks. The new case is a <strong>Resubmission</strong>; its Case card says <em>resubmission of PA-1002</em>.</td>
+<td><strong>Not blocked</strong>: a dismissal never blocks. The new case is a fresh <strong>Initial</strong> case; its Case card does not link to PA-1002.</td>
 </tr>
 <tr>
 <td>P5.12</td>
@@ -1662,12 +1664,102 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P5.13</td>
 <td>In Swagger, try to create the duplicate anyway (skip the UI)</td>
-<td>422 with the same <code>DUPLICATE_CASE_IN_REVIEW</code> / <code>DATE_COVERED_BY_EXISTING_CASE</code> error: the rule is enforced by the server, not just the UI.</td>
+<td>422 with the same <code>DUPLICATE_CASE_IN_REVIEW</code> / <code>DUPLICATE_CASE_WITHIN_WINDOW</code> error: the rule is enforced by the server, not just the UI.</td>
 </tr>
 <tr>
 <td>P5.14</td>
 <td>After the admin and reviewer decide your new case as affirm</td>
-<td>The window rule now applies instead: no new case for those CPTs from today through that case's date of service.</td>
+<td>The window rule now applies instead: no new Initial case for those CPTs from that case's creation day through creation day + 15 days.</td>
+</tr>
+<tr>
+<td>P5.15</td>
+<td>As <strong>FACILITY-2 front desk</strong>, after PA-1001's letters are <strong>sent</strong> (non-affirm), repeat P5.7</td>
+<td>Blocked with <code>DUPLICATE_CASE_WITHIN_WINDOW</code>; this time the message says <em>status non affirm</em> and ends <em>If you disagree with its decision, file a resubmission with its UTN instead.</em></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="36b-resubmission-challenging-a-non-affirm-decision">3.6b Resubmission: challenging a non-affirm decision</h3>
+<p>A provider who disagrees with a <strong>non-affirm</strong> decision creates a new case with request type <strong>Resubmission</strong> and the <strong>UTN</strong> of the non-affirmed case (the UTN is on the letter). The rules:</p>
+<ul>
+<li><strong>Same facility, same physician, same member</strong> as the challenged case.</li>
+<li>The <strong>date of service is the day after the challenged case was created</strong> (not its date of service). It can therefore be in the past: the "not in the past" rule is waived for resubmissions.</li>
+<li>The UTN can be used until <strong>15 days after the challenged case was created</strong>, inclusive (setting <code>resubmission_window_days</code>).</li>
+<li>Each UTN can be challenged <strong>once</strong>. If the resubmission is non-affirmed too, the next challenge must use <strong>that resubmission's UTN</strong>; the first UTN is then refused (<code>RESUBMISSION_ALREADY_FILED</code>).</li>
+<li>The UTN only works once the admin has <strong>sent the letters</strong>. An unknown UTN, an unsent one, an affirmed case's UTN and another facility's UTN all give the same answer, <code>RESUBMISSION_UTN_NOT_FOUND</code>, so nothing is revealed.</li>
+<li>The duplicate rule of section 3.6 does not apply to a resubmission (it would otherwise be blocked by the case it challenges).</li>
+<li>The database backs this up: a Resubmission must name its previous case (check constraint) and a case can have only one resubmission (unique index).</li>
+</ul>
+<p>In the wizard, <strong>step 1</strong> starts with <strong>Request type</strong>: <em>Initial</em> or <em>Resubmission</em>. Choosing Resubmission shows a <strong>UTN of the non-affirmed case</strong> box and a <strong>Look up</strong> button. After the lookup the physician NPI is filled in and the date of service is fixed to the required day (read-only), with the challenged case number and a <strong>valid until</strong> date shown. The member is entered again in step 2 and must match. Priority is chosen in step 3 as for any case. The case page shows <em>Request type</em> and, for a resubmission, <em>resubmission of PA-…</em>.</p>
+<p><em>Sign in as <strong>FACILITY-2 front desk</strong>. These tests need PA-1001 decided <strong>non-affirm with its letters sent</strong> (section 2.6; do the admin step A4 for it first). Today = 2026-11-25 and PA-1001 was created today, so its resubmission date of service is <strong>2026-11-26</strong> and its UTN works until <strong>2026-12-10</strong>. Copy PA-1001's UTN (<code>UT26…</code>) from its details page.</em></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P7.1</td>
+<td>New request → step 1 → <strong>Request type: Resubmission</strong>, paste PA-1001's UTN → <strong>Look up</strong></td>
+<td>The physician NPI is filled in (PHYSICIAN-2A, <code>2000000218</code>), the date of service shows <strong>2026-11-26</strong> and cannot be edited, and the box shows <em>PA-1001</em> and <em>valid until 2026-12-10</em>.</td>
+</tr>
+<tr>
+<td>P7.2</td>
+<td>Happy path: <strong>Check eligibility</strong> → step 2: MEMBER 2A (<code>4F67G89HJ01</code>, 1953-04-17) → step 3: <code>64483</code>, <code>M54.16</code>, a requester → step 4: PDF → <strong>Create case</strong></td>
+<td>Created (no duplicate warning at step 3 although PA-1001 has the same physician, member and CPT). The case page shows <em>Request type: Resubmission</em> and <em>resubmission of PA-1001</em>; date of service 2026-11-26.</td>
+</tr>
+<tr>
+<td>P7.3</td>
+<td>Past date of service: set the computer's date to <strong>2026-11-30</strong> (before 2026-12-10) and repeat P7.1-P7.2 with another non-affirmed case, or read the automated test</td>
+<td>Accepted although 2026-11-26 is in the past. Automated: <code>test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed</code>.</td>
+</tr>
+<tr>
+<td>P7.4</td>
+<td>Wrong date (Swagger): <code>POST /v1/provider/eligibility/provider</code> with <code>previous_utn</code> = PA-1001's UTN and <code>date_of_service</code> <strong>2026-11-30</strong></td>
+<td>422 <code>RESUBMISSION_DATE_OF_SERVICE</code>: <em>The date of service of a resubmission is the day after case PA-1001 was created: 2026-11-26.</em></td>
+</tr>
+<tr>
+<td>P7.5</td>
+<td>Wrong physician: same call, physician <code>2000000234</code> (PHYSICIAN-2C, also approved for Part B)</td>
+<td>422 <code>RESUBMISSION_DETAILS_MISMATCH</code> on <code>physician_npi</code>: <em>must have the same physician as case PA-1001</em>.</td>
+</tr>
+<tr>
+<td>P7.6</td>
+<td>Wrong member: in step 2 of a resubmission enter <strong>MEMBER 2B</strong> (<code>5Y78A90CD12</code>, 1957-06-21)</td>
+<td><code>RESUBMISSION_DETAILS_MISMATCH</code> on <code>member_number</code> (<em>must have the same member as case PA-1001</em>). MEMBER 2B's expired coverage is reported too, in the same list.</td>
+</tr>
+<tr>
+<td>P7.7</td>
+<td>Unknown UTN: Look up <code>UT0000000000</code>; then PA-1003's UTN (affirmed, sent); then a FACILITY-1 UTN (as FACILITY-2); then the UTN of a non-affirmed case whose letters are still held</td>
+<td>Every time the same red message and <code>RESUBMISSION_UTN_NOT_FOUND</code>: nothing tells you whether the case exists, who owns it or what was decided.</td>
+</tr>
+<tr>
+<td>P7.8</td>
+<td>Expired: set the computer's date to <strong>2026-12-10</strong>, Look up PA-1001's UTN (before P7.2 is done, or with another non-affirmed case); then <strong>2026-12-11</strong></td>
+<td>2026-12-10 still works (inclusive). 2026-12-11: <code>RESUBMISSION_WINDOW_CLOSED</code>, <em>could be used until 2026-12-10</em>; a new Initial request is needed. Automated: <code>test_the_utn_expires_15_days_after_the_case_was_created</code>.</td>
+</tr>
+<tr>
+<td>P7.9</td>
+<td>After P7.2, Look up PA-1001's UTN again</td>
+<td><code>RESUBMISSION_ALREADY_FILED</code>: <em>Case PA-1001 was already challenged by resubmission PA-1004 ... use the UTN of PA-1004</em>. (Case numbers shift if you made extra cases.)</td>
+</tr>
+<tr>
+<td>P7.10</td>
+<td>Chain: as admin, have the resubmission (PA-1004) decided <strong>non-affirm</strong> and send its letters. Then as FACILITY-2 Look up <strong>PA-1001's</strong> UTN, then <strong>PA-1004's</strong> UTN</td>
+<td>PA-1001's UTN: <code>RESUBMISSION_ALREADY_FILED</code>. PA-1004's UTN: accepted, with the date of service <strong>the day after PA-1004 was created</strong> and a valid-until date 15 days after PA-1004's creation. Creating it gives a second resubmission (<em>resubmission of PA-1004</em>).</td>
+</tr>
+<tr>
+<td>P7.11</td>
+<td>Request type <strong>Initial</strong> with a UTN, or <strong>Resubmission</strong> with the UTN box empty (Swagger <code>POST /v1/provider/cases</code>)</td>
+<td>422 <code>RESUBMISSION_UTN_REQUIRED</code> in both cases: a resubmission needs a UTN, and a UTN is only accepted together with request type Resubmission.</td>
+</tr>
+<tr>
+<td>P7.12</td>
+<td>Swagger <code>POST /v1/provider/resubmission/lookup</code> <code>{"utn": "&lt;PA-1001's UTN&gt;"}</code></td>
+<td>200 with previous case number, physician, member, <code>required_date_of_service</code>, <code>valid_until</code> and <code>problems: []</code>. A UTN that cannot be resubmitted gives 422.</td>
 </tr>
 </tbody>
 </table>
@@ -2809,7 +2901,7 @@ Decision by procedure:
 </tr>
 <tr>
 <td><strong>No duplicate or overlapping cases</strong></td>
-<td>Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision refused from today through its date of service; dismissals never block; a per-combination database lock makes it race-proof</td>
+<td>Same facility + physician + member + CPT: refused while an earlier case is ready for review; after a decision (affirm or non-affirm) refused for 15 days counted from the day it was created (day 16 is allowed); dismissals never block; a per-combination database lock makes it race-proof</td>
 <td>P5.x; <code>backend/tests/test_concurrency.py</code></td>
 </tr>
 <tr>
@@ -2866,7 +2958,7 @@ Decision by procedure:
 <ul>
 <li>&#9744; <strong>P4.9-P4.11</strong> Provider list filtered by physician; full details page; held case reveals nothing</li>
 <li>&#9744; <strong>R0.1-R0.2</strong> Reviewer filters and details page</li>
-<li>&#9744; <strong>P3.19-P3.24</strong> Extended fields: priority + SLA, resubmission link, end date, unit limit, modifier, internal-only review fields</li>
+<li>&#9744; <strong>P3.19-P3.24</strong> Extended fields: priority + SLA (standard 3 days, expedited 2), request type, end date, unit limit, modifier, internal-only review fields</li>
 <li>&#9744; <strong>A2.1-A2.2</strong> Admin folders and counts (Unassigned, Open, Affirmed, Non-affirmed, Dismissed, All)</li>
 <li>&#9744; <strong>A2.3-A2.4</strong> Search by case ID and filter by CPT code</li>
 <li>&#9744; <strong>A2.5-A2.7</strong> Cases move between folders; letters-awaiting filter</li>
@@ -2904,11 +2996,18 @@ Decision by procedure:
 <li>&#9744; <strong>P3.15-P3.16</strong> A diagnosis that no longer fits is cleared; unknown / not-required CPT offers none</li>
 <li>&#9744; <strong>P3.17-P3.18</strong> Server refuses an unpaired diagnosis; only the primary CPT decides</li>
 <li>&#9744; <strong>P5.1-P5.3</strong> Same patient + physician + CPT while a case is ready for review: refused whatever the date; any shared CPT counts</li>
-<li>&#9744; <strong>P5.4-P5.6</strong> After a decision: refused from today through that case's date of service (inclusive), allowed the day after</li>
+<li>&#9744; <strong>P5.4-P5.6</strong> After a decision: refused from the earlier case's creation day through creation day + 15 (whatever the new date of service), allowed again on day 16</li>
 <li>&#9744; <strong>P5.7</strong> A decided case with held letters blocks but does not reveal its outcome</li>
 <li>&#9744; <strong>P5.8-P5.10</strong> Different member / different physician / different facility are not blocked</li>
-<li>&#9744; <strong>P5.11</strong> A dismissed case does not block (and the new case is a resubmission)</li>
-<li>&#9744; <strong>P5.12-P5.14</strong> Precheck endpoint, server enforcement without the UI, the window after your own decision</li>
+<li>&#9744; <strong>P5.11</strong> A dismissed case does not block (the new case is a fresh Initial case)</li>
+<li>&#9744; <strong>P5.12-P5.15</strong> Precheck endpoint, server enforcement without the UI, the window after your own decision, a visible non-affirm points to the resubmission route</li>
+<li>&#9744; <strong>P7.1-P7.2</strong> Resubmission happy path: UTN lookup fills physician and a fixed date of service (the day after the challenged case was created); the case shows <em>resubmission of PA-…</em></li>
+<li>&#9744; <strong>P7.3</strong> A resubmission may have a date of service in the past</li>
+<li>&#9744; <strong>P7.4-P7.6</strong> Wrong date of service, physician or member refused with a specific code</li>
+<li>&#9744; <strong>P7.7</strong> Unknown, unsent, affirmed or another facility's UTN all give the same "not found"</li>
+<li>&#9744; <strong>P7.8</strong> UTN usable through 15 days after the challenged case was created, refused from day 16</li>
+<li>&#9744; <strong>P7.9-P7.10</strong> One challenge per UTN; a second challenge uses the first resubmission's UTN</li>
+<li>&#9744; <strong>P7.11-P7.12</strong> Request type and UTN must agree; lookup endpoint</li>
 <li>
 <p>&#9744; <strong>P4.1-P4.6</strong> Cases list, detail, held vs released view, letter + PDF download, facility-level sharing, isolation between facilities</p>
 </li>
@@ -3074,7 +3173,7 @@ Decision by procedure:
 <tr>
 <td><strong><code>cases</code></strong></td>
 <td><strong>fact (thin)</strong></td>
-<td>Unique id, <strong>case number, case name, status, UTN</strong>, plus the extended case fields: <strong>case type, request type (Initial / Resubmission, linked to the dismissed case), priority, due date (SLA), claim id, created via, service end date</strong></td>
+<td>Unique id, <strong>case number, case name, status, UTN</strong>, plus the extended case fields: <strong>case type, request type (Initial / Resubmission, a resubmission linked to the non-affirmed case it challenges), priority, due date (SLA: standard 3 days, expedited 2, low 14), claim id, created via, service end date</strong></td>
 <td>create, decision</td>
 </tr>
 <tr>
@@ -3188,8 +3287,13 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td></td>
+<td><code>POST /v1/provider/resubmission/lookup</code> (body: <code>utn</code>)</td>
+<td>Resubmission: previous case number, physician, member, <code>required_date_of_service</code>, <code>valid_until</code>, <code>problems</code> (422 if the UTN cannot be resubmitted)</td>
+</tr>
+<tr>
+<td></td>
 <td><code>POST /v1/provider/eligibility/provider</code></td>
-<td>Step 1 (body: <code>facility_npi</code>, <code>physician_npi</code>, <strong><code>part_type</code> A/B</strong>, <code>place_of_service</code>, <code>date_of_service</code>)</td>
+<td>Step 1 (body: <code>facility_npi</code>, <code>physician_npi</code>, <strong><code>part_type</code> A/B</strong>, <code>place_of_service</code>, <code>date_of_service</code>, optional <code>previous_utn</code> for a resubmission)</td>
 </tr>
 <tr>
 <td></td>
@@ -3204,7 +3308,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td></td>
 <td><code>POST /v1/provider/cases</code></td>
-<td>Create the case (<code>Idempotency-Key</code> header supported)</td>
+<td>Create the case (<code>Idempotency-Key</code> header supported; <code>request_type</code> <code>Initial</code> (default) or <code>Resubmission</code> with <code>previous_utn</code>)</td>
 </tr>
 <tr>
 <td></td>
@@ -3301,7 +3405,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <p>Error codes and their fixes appear in the red error boxes in the UI and in every error response (<code>code</code>, <code>message</code>, <code>fix</code>, <code>tracking_id</code>).</p>
 <hr />
 <h2 id="12-automated-tests-reset-and-troubleshooting">12. Automated tests, reset and troubleshooting</h2>
-<p><code>make test</code> runs <strong>384 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
+<p><code>make test</code> runs <strong>397 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
 <table>
 <thead>
 <tr>
@@ -3354,12 +3458,17 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><code>test_diagnosis_and_duplicates.py</code></td>
 <td>25</td>
-<td>Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, decided-case date window, dismissals, held letters not leaked, precheck</td>
+<td>Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, the 15-day window from the creation day after a decision, dismissals, held letters not leaked, precheck</td>
 </tr>
 <tr>
 <td><code>test_case_fields.py</code></td>
 <td>23</td>
-<td>Extended fields: priority and SLA due date, resubmission linking, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields</td>
+<td>Extended fields: priority and SLA due date, a case after a dismissal is a fresh Initial case, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields</td>
+</tr>
+<tr>
+<td><code>test_resubmission.py</code></td>
+<td>11</td>
+<td>Challenging a non-affirm by its UTN: day-after date of service (also in the past), 15-day UTN window, one challenge per UTN, chain through the resubmission's own UTN, same physician and member, unknown / unsent / affirmed / foreign UTNs all "not found", the lookup endpoint</td>
 </tr>
 <tr>
 <td><code>test_case_details.py</code></td>
@@ -3477,7 +3586,15 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td><strong>UTN</strong></td>
-<td>Unique Tracking Number issued for an affirm or non-affirm decision</td>
+<td>Unique Tracking Number issued for an affirm or non-affirm decision. The UTN of a non-affirmed case is what a provider quotes to resubmit</td>
+</tr>
+<tr>
+<td><strong>Resubmission</strong></td>
+<td>A new case of request type Resubmission that challenges a non-affirm decision by its UTN: same facility, physician and member; date of service = the day after the challenged case was created; allowed until 15 days after that day; one challenge per UTN (a further challenge uses the resubmission's own UTN)</td>
+</tr>
+<tr>
+<td><strong>Review due date (SLA)</strong></td>
+<td>The date a review is due, set from the priority when the case is created: standard 3 days, expedited 2 days (low 14, not offered in the wizard)</td>
 </tr>
 <tr>
 <td><strong>Dimension / fact table</strong></td>

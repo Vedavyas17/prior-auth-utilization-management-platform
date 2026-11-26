@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Header, Query, Response, UploadFile, status
@@ -6,7 +7,7 @@ from sqlalchemy import or_, select
 
 from app.api.deps import ClockDep, PageDep, SessionDep, SettingsDep, StorageDep, TrackingIdDep, require
 from app.api.responses import letter_pdf_response
-from app.errors import ErrorResponse
+from app.errors import ErrorResponse, ValidationFailedError
 from app.models import (
     DiagnosisCode,
     Facility,
@@ -35,11 +36,13 @@ from app.schemas.provider import (
     ProviderEligibilityIn,
     ProviderEligibilityOut,
     RequesterOut,
+    ResubmissionLookupIn,
+    ResubmissionLookupOut,
     UploadedDocumentOut,
 )
 from app.security.permissions import Permission
 from app.security.principal import Principal
-from app.services import queries
+from app.services import queries, resubmission
 from app.services.case_creation import CaseCreationService
 from app.services.documents import DocumentService
 from app.services.eligibility import EligibilityService
@@ -197,6 +200,40 @@ def check_member(
 
 
 @router.post(
+    "/resubmission/lookup",
+    response_model=ResubmissionLookupOut,
+    summary="Resubmission: look up the non-affirmed case a UTN belongs to",
+    description=(
+        "Give the UTN from a non-affirm letter. Returns the physician and member of that case and the date of "
+        "service a resubmission must use (the day after that case was created). `problems` says why a "
+        "resubmission cannot be filed right now (window closed, already challenged). An unknown UTN, a UTN of "
+        "another facility, a case that is not non-affirmed, or one whose letters were not sent are all 422."
+    ),
+)
+def lookup_resubmission(
+    payload: ResubmissionLookupIn, session: SessionDep, settings: SettingsDep, clock: ClockDep, principal: Wizard
+):
+    facility = session.get(Facility, principal.facility_id)
+    resolved, problems = resubmission.resolve(
+        session, settings, facility, payload.utn, clock.today_in(facility.timezone)
+    )
+    if resolved is None:
+        raise ValidationFailedError("This UTN cannot be resubmitted.", details=problems)
+    meta = resolved.previous.meta
+    return ResubmissionLookupOut(
+        previous_case_number=resolved.previous.case_number,
+        previous_case_created=resolved.required_date_of_service - timedelta(days=1),
+        physician_npi=meta.physician.npi,
+        physician_name=meta.physician.full_name,
+        member_number=meta.member.member_number,
+        member_name=meta.member.full_name,
+        required_date_of_service=resolved.required_date_of_service,
+        valid_until=resolved.valid_until,
+        problems=problems,
+    )
+
+
+@router.post(
     "/documents",
     status_code=status.HTTP_201_CREATED,
     response_model=UploadedDocumentOut,
@@ -223,8 +260,8 @@ async def upload_document(
     summary="Would this case be refused as a duplicate? (step 3 early warning)",
     description=(
         "Applies the duplicate rules to the planned procedure codes without creating anything: an earlier case for "
-        "the same facility, physician, member and CPT that is still ready for review blocks a new one; a decided "
-        "(affirm / non-affirm) case blocks every date of service from today through its date of service."
+        "the same facility, physician, member and CPT that is still being reviewed blocks a new one, and so does a "
+        "decided (affirm / non-affirm) case for 15 days after it was created."
     ),
 )
 def precheck_case(

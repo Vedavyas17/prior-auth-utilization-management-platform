@@ -6,10 +6,14 @@ Duplicate rules (same facility + physician + member, any CPT in common):
   * a dismissal never blocks
 """
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import func, select
 
+from app.api.deps import get_clock
 from app.models import ProcedureDiagnosisPair
+from tests.conftest import NOW, FixedClock
 from tests.helpers import (
     ALICE,
     BOB,
@@ -163,57 +167,58 @@ def test_several_problems_come_back_together_with_the_duplicate_one(client, auth
     assert set(codes(r)) == {"UNITS_OUT_OF_RANGE", "DIAGNOSIS_NOT_VALID_FOR_PROCEDURE", "DUPLICATE_CASE_IN_REVIEW"}
 
 
-# ============================================================================ rule 2: an earlier case is decided
+# ============================================================================ rule 2: decided within the last 15 days
+def travel(client, days: int) -> None:
+    """Move the test clock forward: the app now believes it is `days` after the usual 2026-11-25."""
+    client.app.dependency_overrides[get_clock] = lambda: FixedClock(NOW + timedelta(days=days))
+
+
 @pytest.mark.parametrize("outcome", ["affirm", "non_affirm"])
-def test_after_a_decision_no_new_case_from_today_through_the_earlier_date_of_service(client, auth, outcome):
-    case = created(client, auth, primary=("64483", 1), additional=(("64484", 1),), dos="2026-12-21")
+def test_after_a_decision_no_new_initial_case_for_15_days_from_its_creation(client, auth, outcome):
+    case = created(client, auth, primary=("64483", 1), additional=(("64484", 1),))  # created 2026-11-25
     claim(client, auth, case)
     body = {"decision": "affirm"} if outcome == "affirm" else non_affirm_body(case, "affirm", "non_affirm")
     assert decide(client, auth, case, body).status_code == 200
     release(client, auth, case)  # letters sent: the provider can see the outcome
 
-    for blocked in ("2026-11-25", "2026-11-30", "2026-12-15", "2026-12-21"):  # today .. the existing date, inclusive
-        r = new_case(client, auth, dos=blocked)
-        assert r.status_code == 422 and codes(r) == ["DATE_COVERED_BY_EXISTING_CASE"], blocked
+    for day in (0, 1, 14, 15):  # the creation day and the 15 days after it are all blocked
+        travel(client, day)
+        r = new_case(client, auth, dos="2027-01-20")
+        assert r.status_code == 422 and codes(r) == ["DUPLICATE_CASE_WITHIN_WINDOW"], day
     msg = messages(r)
     assert case["case_number"] in msg and f"status {outcome.replace('_', ' ')}" in msg
-    assert "from today (2026-11-25) through 2026-12-21" in msg
-    assert r.json()["error"]["details"][0]["fix"] == "Choose a date of service after 2026-12-21."
+    assert "created on 2026-11-25" in msg and "until 2026-12-11" in msg
+    assert ("resubmission" in msg) == (outcome == "non_affirm")  # a non-affirm points to the UTN route
+    assert r.json()["error"]["details"][0]["fix"].startswith("Submit again on or after 2026-12-11")
 
-    assert new_case(client, auth, dos="2026-12-22").status_code == 201  # the day after is fine
-
-
-def test_the_window_runs_from_today_not_from_when_the_first_case_was_created(client, auth):
-    decided(client, auth, dos="2026-12-21")
-    assert new_case(client, auth, dos="2026-11-25").status_code == 422  # today itself is inside the window
-    assert new_case(client, auth, dos="2027-01-15").status_code == 201
+    travel(client, 16)  # 2026-12-11: allowed again
+    assert new_case(client, auth, dos="2027-01-20").status_code == 201
 
 
-def test_the_same_window_applies_if_the_new_case_shares_just_one_cpt(client, auth):
-    decided(client, auth, primary=("64483", 1), additional=(("64484", 1),), dos="2026-12-21")
-    r = new_case(client, auth, primary=("62323", 1), additional=(("64484", 1),), dos="2026-12-01")
-    assert codes(r) == ["DATE_COVERED_BY_EXISTING_CASE"] and "CPT 64484" in messages(r)
-    assert (
-        new_case(client, auth, primary=("62321", 1), additional=(), dos="2026-12-01").status_code == 201
-    )  # no overlap
+def test_the_window_counts_from_creation_not_from_the_date_of_service(client, auth):
+    decided(client, auth, dos="2027-06-01")  # a far-off date of service does not stretch the window
+    travel(client, 16)
+    assert new_case(client, auth, dos="2027-06-01").status_code == 201
+
+
+def test_the_window_applies_if_the_new_case_shares_just_one_cpt(client, auth):
+    decided(client, auth, primary=("64483", 1), additional=(("64484", 1),))
+    r = new_case(client, auth, primary=("62323", 1), additional=(("64484", 1),))
+    assert codes(r) == ["DUPLICATE_CASE_WITHIN_WINDOW"] and "CPT 64484" in messages(r)
+    assert new_case(client, auth, primary=("62321", 1), additional=()).status_code == 201  # no overlap
+
+
+def test_another_member_or_physician_is_not_blocked(client, auth):
+    decided(client, auth)
+    assert new_case(client, auth, member=BOB).status_code == 201
 
 
 def test_a_decided_case_with_unreleased_letters_does_not_leak_its_outcome_in_the_message(client, auth):
-    decided(client, auth, dos="2026-12-21")  # affirmed, but the admin has NOT sent the letters
-    r = new_case(client, auth, dos="2026-12-10")
-    assert codes(r) == ["DATE_COVERED_BY_EXISTING_CASE"]
+    decided(client, auth)  # affirmed, but the admin has NOT sent the letters
+    r = new_case(client, auth)
+    assert codes(r) == ["DUPLICATE_CASE_WITHIN_WINDOW"]
     assert "status ready for review" in messages(r) and "affirm" not in messages(r).lower()
-
-
-def test_a_decided_case_in_the_past_blocks_nothing(client, auth, db):
-    # An affirmed case whose date of service is long past: the window [today, then] is empty.
-    from sqlalchemy import text
-
-    case = decided(client, auth, dos="2026-12-21")
-    db.execute(text("ALTER TABLE case_metadata DISABLE TRIGGER trg_case_metadata_guard"))
-    db.execute(text("UPDATE case_metadata SET date_of_service = '2026-09-01' WHERE case_id = :c"), {"c": case["id"]})
-    db.execute(text("ALTER TABLE case_metadata ENABLE TRIGGER trg_case_metadata_guard"))
-    assert new_case(client, auth, dos="2026-11-25").status_code == 201
+    assert "resubmission" not in messages(r)
 
 
 # ============================================================================ the early warning (step 3)

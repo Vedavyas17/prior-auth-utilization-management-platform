@@ -297,3 +297,16 @@ export type RegistryEvent = {
   facility_name: string | null;
   details: Record<string, unknown>;
 };
+
+/** Result of looking up the UTN of a non-affirmed case that is being challenged by a resubmission. */
+export type ResubmissionLookup = {
+  previous_case_number: string;
+  previous_case_created: string;
+  physician_npi: string;
+  physician_name: string;
+  member_number: string;
+  member_name: string;
+  required_date_of_service: string;
+  valid_until: string;
+  problems: ErrorDetail[];
+};

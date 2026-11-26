@@ -30,8 +30,13 @@ class Settings(BaseSettings):
 
     # Review SLA: a case is due this many days after it is submitted, by priority (POC assumption; tune here).
     sla_days_low: int = 14
-    sla_days_standard: int = 7
+    sla_days_standard: int = 3
     sla_days_expedited: int = 2
+
+    # After a case is created, the same facility + physician + member + CPT cannot open another initial case for this
+    # many days; the same number of days is how long a non-affirm UTN can be used to file a resubmission.
+    duplicate_window_days: int = 15
+    resubmission_window_days: int = 15
 
     # Wizard: an eligibility result is only good for creating a case for this long, and only once.
     eligibility_check_ttl_minutes: int = 60

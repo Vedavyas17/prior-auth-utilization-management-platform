@@ -117,9 +117,13 @@ the moment any input changes. The database repeats the rule on insert (`case_met
 ### 6c. Clinical-appropriateness and duplicate rules
 * **Diagnosis suits the procedure:** `procedure_diagnosis_pairs` drives both the wizard dropdown (`GET .../diagnosis-codes?procedure_code=`) and a pure rule in `domain/submission_rules.py`.
 * **No duplicate / overlapping cases** (`services/duplicate_cases.py`): same facility + physician + member and any CPT in common. An earlier *ready for review* case blocks a new one outright;
-  an earlier *affirm / non-affirm* case blocks every date from today through its date of service; dismissals never block. The same function powers the step-3 early warning
+  an earlier *affirm / non-affirm* case blocks a new Initial case for 15 days counted from the day that case was created (in the facility's calendar; setting `duplicate_window_days`; allowed again on day 16),
+  whatever the new date of service; dismissals never block. The same function powers the step-3 early warning
   (`/cases/precheck`) and the create-time refusal, so they cannot disagree. A per-combination `pg_advisory_xact_lock` serialises concurrent submissions (tested with real parallel requests).
   Messages use the *visible* status, so a decided-but-held case never leaks its outcome.
+
+* **Resubmissions** (`services/resubmission.py`): a provider challenges a *non-affirm* decision with a new case of request type `Resubmission` and the UTN of that case. The rules: same facility, physician and member; date of service = the day after the challenged case was **created** (so it may be in the past; the not-in-the-past rule is waived); the UTN is usable until 15 days after that creation day (`resubmission_window_days`); one resubmission per UTN, so a further challenge uses the resubmission's own UTN. The UTN only counts once the letters are sent, and unknown / unsent / affirmed / foreign UTNs all return the same `RESUBMISSION_UTN_NOT_FOUND`. The duplicate rule is skipped for a resubmission. `POST /v1/provider/resubmission/lookup` returns what the wizard fills in; the step-1, step-2 and create calls re-check the same rules on the server. Migration 0013 adds a CHECK (a Resubmission names its previous case) and a unique index (one resubmission per challenged case), and the same per-combination lock covers the one-per-UTN check.
+* **Review due dates (SLA):** standard 3 days, expedited 2 days, low 14 (`Settings`), set from the priority at creation.
 
 ### 7. Rules as small pure functions that report *everything*
 `domain/submission_rules.py` and `domain/eligibility_rules.py`: each rule is `(context) -> [errors]`; the evaluator runs them

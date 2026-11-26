@@ -91,7 +91,13 @@ Every non-2xx response has this shape:
 | `INVALID_DIAGNOSIS_CODE` | Not a valid ICD-10-CM code. | e.g. `E11.621`; the dot is optional. |
 | `DIAGNOSIS_NOT_VALID_FOR_PROCEDURE` | The ICD-10 is valid, but not one of those accepted for the **primary** CPT/HCPCS (the wizard's diagnosis list shows exactly the accepted ones). | Choose from the list in the `fix`. |
 | `DUPLICATE_CASE_IN_REVIEW` | Same facility, physician, member and CPT as a case that is still *ready for review*, whatever the date of service. | Wait for that case to be decided. |
-| `DATE_COVERED_BY_EXISTING_CASE` | Same facility, physician, member and CPT as a case that is already decided (affirm / non-affirm): no new case for any date from **today through that case's date of service**. | Choose a date after the one in the message. |
+| `DUPLICATE_CASE_WITHIN_WINDOW` | Same facility, physician, member and CPT as a case that was decided (affirm / non-affirm) and created within the last 15 days. The window runs through the 15th day after the case was created. | Submit again on the date in the message. After a non-affirm, file a resubmission with its UTN instead. |
+| `RESUBMISSION_UTN_REQUIRED` | A resubmission has no `previous_utn`, or an Initial request carries one. | Add the UTN from the non-affirm letter, or set the request type to match. |
+| `RESUBMISSION_UTN_NOT_FOUND` | No non-affirmed case of your facility has this UTN, or its letters have not been sent yet. (The same answer is given for an affirmed case, another facility's case and an unknown UTN, so nothing is revealed.) | Check the UTN on the non-affirm letter. |
+| `RESUBMISSION_WINDOW_CLOSED` | The UTN can only be used until the 15th day after the challenged case was created. | File a new initial request. |
+| `RESUBMISSION_ALREADY_FILED` | That case was already challenged by a resubmission. | Use the UTN of the resubmission named in the message (a UTN can be challenged once). |
+| `RESUBMISSION_DETAILS_MISMATCH` | The physician or member differs from the challenged case. | Use the same rendering physician and member. |
+| `RESUBMISSION_DATE_OF_SERVICE` | A resubmission's date of service is the day after the challenged case was created. | Use the date in the message. |
 | `CLINICAL_NOTE_TOO_LONG` | Note over 20,000 characters. | Shorten it. |
 
 ### Reviewing and assigning

@@ -3,7 +3,7 @@ import json
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import exists, select, text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.clock import Clock
@@ -28,7 +28,7 @@ from app.models import (
 from app.models.enums import AttemptOutcome, AuditAction, CaseStatus
 from app.schemas.provider import CreateCaseIn
 from app.security.principal import Principal
-from app.services import audit, duplicate_cases
+from app.services import audit, duplicate_cases, resubmission
 
 
 def safe_payload(payload: dict) -> dict:
@@ -157,6 +157,34 @@ class CaseCreationService:
             else None
         )
         today = self.clock.today_in(facility.timezone)
+        is_resubmission = payload.request_type == "Resubmission"
+        resolved = None
+        if provider_check and member_check and member_check.member_id:
+            # one submission at a time per facility + physician + member (duplicates and one-resubmission-per-UTN)
+            duplicate_cases.lock_combination(
+                self.session, facility.id, provider_check.physician_id, member_check.member_id
+            )
+        if is_resubmission:
+            resolved, problems = resubmission.resolve(
+                self.session,
+                self.settings,
+                facility,
+                payload.previous_utn,
+                today,
+                physician_id=provider_check.physician_id if provider_check else None,
+                member_id=member_check.member_id if member_check else None,
+                date_of_service=dos,
+            )
+            errors += problems
+        elif payload.previous_utn:
+            errors.append(
+                ErrorDetail(
+                    code=ErrorCode.RESUBMISSION_UTN_REQUIRED,
+                    field="request_type",
+                    message="A previous UTN was given, but the request type is Initial.",
+                    fix="Set request_type to Resubmission to challenge that decision, or remove previous_utn.",
+                )
+            )
         errors += rules.evaluate(
             rules.CaseContext(
                 payload=payload,
@@ -166,9 +194,11 @@ class CaseCreationService:
                 known_procedures=known,
                 allowed_diagnoses=allowed,
                 unit_limits=unit_limits,
+                resubmission=is_resubmission,
             )
         )
-        errors += self._duplicate_errors(facility.id, provider_check, member_check, dos, codes, today)
+        if not is_resubmission:  # a resubmission challenges a decision; it is governed by its UTN instead
+            errors += self._duplicate_errors(facility, provider_check, member_check, codes, today)
 
         if errors:
             record_rejection(
@@ -183,7 +213,16 @@ class CaseCreationService:
 
         member = self.session.get(Member, member_check.member_id)
         case = self._create(
-            principal, payload, facility, provider_check, member_check, member, document, requester, tracking_id
+            principal,
+            payload,
+            facility,
+            provider_check,
+            member_check,
+            member,
+            document,
+            requester,
+            tracking_id,
+            resolved.previous if resolved else None,
         )
         self.session.add(
             SubmissionAttempt(
@@ -202,18 +241,19 @@ class CaseCreationService:
         return case, False
 
     # ------------------------------------------------------------------ duplicates + pre-check
-    def _duplicate_errors(self, facility_id, provider_check, member_check, dos, codes, today) -> list[ErrorDetail]:
-        if not (provider_check and member_check and member_check.member_id and dos and codes):
+    def _duplicate_errors(self, facility, provider_check, member_check, codes, today) -> list[ErrorDetail]:
+        if not (provider_check and member_check and member_check.member_id and codes):
             return []
-        duplicate_cases.lock_combination(self.session, facility_id, provider_check.physician_id, member_check.member_id)
+        duplicate_cases.lock_combination(self.session, facility.id, provider_check.physician_id, member_check.member_id)
         conflicts = duplicate_cases.find_conflicts(
             self.session,
-            facility_id=facility_id,
+            facility_id=facility.id,
             physician_id=provider_check.physician_id,
             member_id=member_check.member_id,
-            new_dos=dos,
             codes=codes,
             today=today,
+            timezone=facility.timezone,
+            window_days=self.settings.duplicate_window_days,
         )
         return duplicate_cases.to_errors(conflicts, today)
 
@@ -224,9 +264,8 @@ class CaseCreationService:
         pc = self._usable_check(principal, payload.provider_check_id, "provider", "provider_check_id", errors)
         mc = self._usable_check(principal, payload.member_check_id, "member", "member_check_id", errors)
         codes = {c for raw in payload.procedure_codes if (c := (normalise_procedure_code(raw) or (None,))[0])}
-        dos = pc.date_of_service if pc else None
         today = self.clock.today_in(facility.timezone)
-        return errors + self._duplicate_errors(facility.id, pc, mc, dos, codes, today)
+        return errors + self._duplicate_errors(facility, pc, mc, codes, today)
 
     def _new_unique_id(self) -> str:
         """A fresh submission id. A clash is astronomically unlikely, but it is checked anyway, and the column is
@@ -235,23 +274,6 @@ class CaseCreationService:
             candidate = generate_unique_id()
             if not self.session.scalar(select(CaseMetadata.case_id).where(CaseMetadata.unique_id == candidate)):
                 return candidate
-
-    def _previous_dismissal(self, facility_id, physician_id, member_id, codes) -> Case | None:
-        """A resubmission: the same facility, physician and patient had a case DISMISSED sharing a procedure with
-        this one. (A dismissal letter invites a resubmission; dismissed cases never block, see duplicate_cases.)"""
-        return self.session.scalar(
-            select(Case)
-            .join(CaseMetadata, CaseMetadata.case_id == Case.id)
-            .where(
-                CaseMetadata.facility_id == facility_id,
-                CaseMetadata.physician_id == physician_id,
-                CaseMetadata.member_id == member_id,
-                Case.status == CaseStatus.DISMISSAL,
-                exists().where(CaseProcedure.case_id == Case.id, CaseProcedure.code.in_(codes)),
-            )
-            .order_by(Case.created_at.desc())
-            .limit(1)
-        )
 
     # ------------------------------------------------------------------ helpers
     def _usable_check(
@@ -309,16 +331,21 @@ class CaseCreationService:
         return self.session.get(Case, prior.case_id)
 
     def _create(
-        self, principal, payload, facility, provider_check, member_check, member, document, requester, tracking_id
+        self,
+        principal,
+        payload,
+        facility,
+        provider_check,
+        member_check,
+        member,
+        document,
+        requester,
+        tracking_id,
+        previous,
     ):
         now = self.clock.now()
         dos = provider_check.date_of_service
         primary_code = normalise_procedure_code(payload.primary_procedure.code)[0]
-        codes = {
-            normalise_procedure_code(p.code)[0]
-            for _, p in [(True, payload.primary_procedure), *[(False, q) for q in payload.additional_procedures]]
-        }
-        previous = self._previous_dismissal(facility.id, provider_check.physician_id, member.id, codes)
         days = {
             "low": self.settings.sla_days_low,
             "standard": self.settings.sla_days_standard,

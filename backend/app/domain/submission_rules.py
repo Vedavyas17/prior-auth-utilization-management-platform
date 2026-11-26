@@ -25,6 +25,7 @@ class CaseContext:
     date_of_service: date | None  # None when the eligibility checks were unusable (already reported)
     practice_today: date  # "today" in the facility's own timezone
     known_procedures: dict[str, bool]  # code -> requires_prior_auth, for codes in the procedure dimension
+    resubmission: bool = False  # a challenge of a non-affirm decision: its date of service may be in the past
     allowed_diagnoses: frozenset[str] | None = None  # ICD-10s accepted for the PRIMARY procedure; None = unknown
     unit_limits: dict[str, int] | None = None  # code -> max requested units, for codes that have their own limit
 
@@ -33,11 +34,14 @@ Rule = Callable[[CaseContext], list[ErrorDetail]]
 
 
 def date_of_service_errors(
-    dos: date, today: date, settings: Settings, *, field: str = "date_of_service"
+    dos: date, today: date, settings: Settings, *, field: str = "date_of_service", allow_past: bool = False
 ) -> list[ErrorDetail]:
-    """Shared by the eligibility steps and case creation, so the wizard fails early with the same wording."""
+    """Shared by the eligibility steps and case creation, so the wizard fails early with the same wording.
+
+    `allow_past` is for a resubmission, whose date of service is fixed by the case it challenges (see
+    services/resubmission) and may therefore already have passed."""
     latest = today + relativedelta(months=settings.max_months_ahead)
-    if dos < today:
+    if dos < today and not allow_past:
         return [
             ErrorDetail(
                 code=ErrorCode.DATE_OF_SERVICE_IN_PAST,
@@ -61,7 +65,7 @@ def date_of_service_errors(
 def date_of_service_window(ctx: CaseContext) -> list[ErrorDetail]:
     if ctx.date_of_service is None:
         return []
-    return date_of_service_errors(ctx.date_of_service, ctx.practice_today, ctx.settings)
+    return date_of_service_errors(ctx.date_of_service, ctx.practice_today, ctx.settings, allow_past=ctx.resubmission)
 
 
 def diagnosis_is_valid(ctx: CaseContext) -> list[ErrorDetail]:

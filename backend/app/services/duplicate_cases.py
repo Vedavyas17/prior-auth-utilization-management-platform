@@ -1,17 +1,22 @@
 """Duplicate / overlapping case rules for the same facility + physician + member + CPT code.
 
-1. **An earlier case is still ready for review** -> a new case for any of the same codes is refused, whatever its date.
-2. **An earlier case is decided (affirm / non-affirm)** -> a new case is refused for every date of service from TODAY
-   through the earlier case's date of service ("that period is already covered"). Later dates are allowed.
+A new INITIAL case is refused when an earlier case for the same facility, physician and member shares a CPT code and:
+
+1. **it is still being reviewed** (not decided yet), whatever its age; or
+2. **it was decided affirm or non-affirm and was created within the last N days** (N = `duplicate_window_days`, 15):
+   the window runs from the day the earlier case was created, in the facility's own calendar, and the earlier case's
+   creation day plus N days is the last blocked day.
 
 Dismissals never block: no clinical determination was made and the dismissal letter invites a new request.
+A *resubmission* (a challenge of a non-affirm decision by its UTN) is not checked here; see services/resubmission.
 "Same CPT" means ANY code in common between the two cases' procedure lines (so splitting one service across two cases
 doesn't dodge the rule). The message never reveals an outcome that the admin has not yet released to the provider.
 """
 
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -25,9 +30,10 @@ from app.models.enums import CaseStatus
 class CaseConflict:
     case_number: str
     visible_status: str  # masked: a decided case with held letters shows as ready_for_review
-    date_of_service: date
+    created_on: date  # in the facility's calendar
     overlapping_codes: tuple[str, ...]
-    in_review: bool  # True: rule 1. False: rule 2 (date window)
+    in_review: bool  # True: rule 1. False: rule 2 (creation window)
+    blocked_until: date | None  # rule 2: the last day a new case is refused
 
 
 def lock_combination(session: Session, facility_id: uuid.UUID, physician_id: uuid.UUID, member_id: uuid.UUID) -> None:
@@ -45,9 +51,10 @@ def find_conflicts(
     facility_id: uuid.UUID,
     physician_id: uuid.UUID,
     member_id: uuid.UUID,
-    new_dos: date,
     codes: set[str],
     today: date,
+    timezone: str,
+    window_days: int,
 ) -> list[CaseConflict]:
     rows = session.scalars(
         select(Case)
@@ -60,17 +67,20 @@ def find_conflicts(
         )
         .order_by(Case.created_at)
     ).all()
+    zone = ZoneInfo(timezone)
     conflicts: list[CaseConflict] = []
     for case in rows:
         overlap = tuple(sorted(codes & {p.code for p in case.procedures}))
         if not overlap:
             continue
-        existing_dos = case.meta.date_of_service
+        created_on = case.created_at.astimezone(zone).date()
         shown = CaseStatus.READY_FOR_REVIEW if case.outcome_held else case.status
         if case.status == CaseStatus.READY_FOR_REVIEW:
-            conflicts.append(CaseConflict(case.case_number, shown, existing_dos, overlap, in_review=True))
-        elif today <= new_dos <= existing_dos:
-            conflicts.append(CaseConflict(case.case_number, shown, existing_dos, overlap, in_review=False))
+            conflicts.append(CaseConflict(case.case_number, shown, created_on, overlap, True, None))
+        else:
+            blocked_until = created_on + timedelta(days=window_days)
+            if today <= blocked_until:
+                conflicts.append(CaseConflict(case.case_number, shown, created_on, overlap, False, blocked_until))
     return conflicts
 
 
@@ -84,21 +94,27 @@ def to_errors(conflicts: list[CaseConflict], today: date) -> list[ErrorDetail]:
                     code=ErrorCode.DUPLICATE_CASE_IN_REVIEW,
                     field="primary_procedure.code",
                     message=f"Case {c.case_number} for the same patient, physician and CPT {codes} is still "
-                    f"ready for review (date of service {c.date_of_service}). A second case cannot be created "
+                    f"ready for review (created {c.created_on}). A second case cannot be created "
                     "until it is decided.",
                     fix=f"Wait for case {c.case_number} to be decided (or contact the plan's operations team if it "
                     "was a mistake).",
                 )
             )
         else:
+            again = c.blocked_until + timedelta(days=1)
+            challenge = (
+                " If you disagree with its decision, file a resubmission with its UTN instead."
+                if c.visible_status == CaseStatus.NON_AFFIRM
+                else ""
+            )
             errors.append(
                 ErrorDetail(
-                    code=ErrorCode.DATE_COVERED_BY_EXISTING_CASE,
-                    field="date_of_service",
-                    message=f"Case {c.case_number} (status {c.visible_status.replace('_', ' ')}) already covers "
-                    f"CPT {codes} for this patient and physician through {c.date_of_service}. A new case cannot have "
-                    f"a date of service from today ({today}) through {c.date_of_service}.",
-                    fix=f"Choose a date of service after {c.date_of_service}.",
+                    code=ErrorCode.DUPLICATE_CASE_WITHIN_WINDOW,
+                    field="primary_procedure.code",
+                    message=f"Case {c.case_number} (status {c.visible_status.replace('_', ' ')}) was created on "
+                    f"{c.created_on} for the same patient, physician and CPT {codes}. A new request is not accepted "
+                    f"until {again} (the case's creation day plus its window).{challenge}",
+                    fix=f"Submit again on or after {again}.{challenge}",
                 )
             )
     return errors

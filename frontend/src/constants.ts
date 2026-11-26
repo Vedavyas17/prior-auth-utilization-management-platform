@@ -76,7 +76,7 @@ export const BUCKET_TITLE: Record<"unassigned" | "open" | "affirm" | "non_affirm
 
 /** What the provider may choose in step 4. The review window shown matches backend Settings (sla_days_*). */
 export const PRIORITY_OPTIONS = [
-  ["standard", "Standard (review due in 7 days)"],
+  ["standard", "Standard (review due in 3 days)"],
   ["expedited", "Expedited (review due in 2 days)"],
 ] as const;
 
