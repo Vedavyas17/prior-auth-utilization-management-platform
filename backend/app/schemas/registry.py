@@ -21,7 +21,7 @@ _ZONES = available_timezones()
 def _clean_name(v: str) -> str:
     v = " ".join(v.split())
     if not PERSON_NAME_RE.match(v):
-        raise ValueError("use letters, spaces, apostrophes, periods and hyphens only (1-99 characters)")
+        raise ValueError("use letters, digits, spaces, apostrophes, periods and hyphens only (1-99 characters)")
     return v
 
 

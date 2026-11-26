@@ -43,7 +43,7 @@ NPI_RE = re.compile(r"^\d{10}$")
 MODIFIER_RE = re.compile(r"^[A-Z0-9]{2}(/[A-Z0-9]{2}){0,3}$")  # e.g. L4/L5
 PTAN_RE = re.compile(r"^[A-Z0-9]{6,10}$")
 MEMBER_NUMBER_RE = re.compile(r"^[A-Z0-9]{6,20}$")
-PERSON_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z .'\-]{0,98}$")
+PERSON_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .'\-]{0,98}$")  # digits allowed: demo members are "MEMBER 1A"
 ZIP_RE = re.compile(r"^\d{5}(-\d{4})?$")
 
 # ---------------------------------------------------------------------------------------------------- case rules

@@ -158,7 +158,7 @@ def test_a_member_number_that_exists_is_refused_the_same_way_whoever_owns_it(cli
     [
         ({"member_number": "AB 12"}, "member_number"),
         ({"member_number": "x"}, "member_number"),
-        ({"first_name": "R2D2"}, "first_name"),
+        ({"first_name": "R2@D2"}, "first_name"),
         ({"last_name": ""}, "last_name"),
         ({"date_of_birth": "2999-01-01"}, "date_of_birth"),
         ({"date_of_birth": "1850-01-01"}, "date_of_birth"),
@@ -795,3 +795,22 @@ def test_the_facility_picker_lists_only_approved_facilities_and_nothing_private(
     rows = client.get("/v1/public/facilities").json()
     assert {"Pine Tree Regional Medical Center", "Aloha Surgery Center"} <= {r["name"] for r in rows}
     assert all(set(r) == {"id", "name", "state"} for r in rows)  # no NPI, staff, counts or anything else
+
+
+def test_a_name_may_contain_digits_like_the_demo_members_but_not_other_symbols(client, auth, seeded):
+    ok = post(
+        client,
+        auth,
+        "office_pine_tree",
+        "/v1/provider/members",
+        STAFF_MEMBER | {"member_number": "1C34A56EH79", "first_name": "MEMBER", "last_name": "1D"},
+    )
+    assert ok.status_code == 201 and ok.json()["name"] == "MEMBER 1D"
+    bad = post(
+        client,
+        auth,
+        "office_pine_tree",
+        "/v1/provider/members",
+        STAFF_MEMBER | {"member_number": "1C34A56EH80", "last_name": "<b>1D</b>"},
+    )
+    assert bad.status_code == 422

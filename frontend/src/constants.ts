@@ -1,8 +1,8 @@
 // Every fixed value the UI uses, in one place: labels, option lists, storage keys and the API prefix.
 // (Backend equivalents live in backend/app/constants.py.)
 
-/** Characters used for the demo "Test ID" button (no 0/O/1/I/L to avoid look-alikes). */
-export const MEMBER_NUMBER_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/** Letters an MBI may contain (CMS leaves out S, L, O, I, B and Z). */
+export const MBI_LETTERS = "ACDEFGHJKMNPQRTUVWXY";
 
 export const API_BASE = "/api"; // Vite proxies this prefix to the FastAPI service (see vite.config.ts)
 

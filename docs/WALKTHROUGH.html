@@ -1816,7 +1816,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <p><strong>Backend:</strong> <code>GET/POST /v1/provider/physicians</code>, <code>POST /v1/provider/physicians/{id}/approve</code>, <code>GET/POST /v1/provider/members</code>. <strong>Stored:</strong> <code>facility_physicians.approval_status</code> (<code>awaiting_facility → awaiting_admin → approved | rejected</code>, plus who requested, who approved
 at the facility, who decided and when, and a rejection reason) with the Medicare details in <code>provider_enrollments</code> (<code>pending</code> until admin approves). For members: <code>members</code>, <code>coverages</code> and <code>facility_patients</code> (<code>approved_by_kind</code> facility or physician,
 <code>approved_by_physician_id</code>, who/when). The database checks that the approving physician belongs to the same facility and that a case can only be inserted for an <em>approved</em> physician. Every step writes a <code>registry_events</code> row (no patient names).</p>
-<p><em>Sign in as <strong>FACILITY-1 front desk</strong>. <strong>Test NPI</strong> / <strong>Test ID</strong> fill in valid-looking identifiers.</em></p>
+<p><em>Sign in as <strong>FACILITY-1 front desk</strong>. <strong>Test NPI</strong> fills in a valid-looking NPI and <strong>Test ID</strong> a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so <code>MEMBER 1D</code> is fine.</em></p>
 <table>
 <thead>
 <tr>
