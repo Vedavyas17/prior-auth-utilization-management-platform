@@ -376,6 +376,30 @@ def my_members(
 
 
 @router.post(
+    "/members/{member_id}/coverages",
+    status_code=status.HTTP_201_CREATED,
+    response_model=reg.MemberOut,
+    summary="Record coverage for a member of YOUR facility",
+    description="For a member who was added without coverage, or whose coverage has ended. The new period may not "
+    "overlap coverage already on file (409 COVERAGE_ALREADY_ON_FILE). A member of another facility is 404. The change "
+    "is recorded in the registry log with who made it.",
+    responses={409: {"model": ErrorResponse, "description": "COVERAGE_ALREADY_ON_FILE"}},
+)
+def add_member_coverage(
+    member_id: uuid.UUID,
+    payload: reg.CoverageIn,
+    session: SessionDep,
+    clock: ClockDep,
+    tracking_id: TrackingIdDep,
+    principal: Annotated[Principal, Depends(require(Permission.REGISTRY_ADD_MEMBER))],
+):
+    svc = RegistryService(session, clock)
+    member, _ = svc.add_coverage_for_facility(principal, member_id, payload, tracking_id)
+    today = clock.today_in(session.get(Facility, principal.facility_id).timezone)
+    return svc.member_out(member, today, admin=False, facility_id=principal.facility_id)
+
+
+@router.post(
     "/members",
     status_code=status.HTTP_201_CREATED,
     response_model=reg.MemberOut,

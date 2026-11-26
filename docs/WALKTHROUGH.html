@@ -1816,7 +1816,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <p><strong>Backend:</strong> <code>GET/POST /v1/provider/physicians</code>, <code>POST /v1/provider/physicians/{id}/approve</code>, <code>GET/POST /v1/provider/members</code>. <strong>Stored:</strong> <code>facility_physicians.approval_status</code> (<code>awaiting_facility → awaiting_admin → approved | rejected</code>, plus who requested, who approved
 at the facility, who decided and when, and a rejection reason) with the Medicare details in <code>provider_enrollments</code> (<code>pending</code> until admin approves). For members: <code>members</code>, <code>coverages</code> and <code>facility_patients</code> (<code>approved_by_kind</code> facility or physician,
 <code>approved_by_physician_id</code>, who/when). The database checks that the approving physician belongs to the same facility and that a case can only be inserted for an <em>approved</em> physician. Every step writes a <code>registry_events</code> row (no patient names).</p>
-<p><em>Sign in as <strong>FACILITY-1 front desk</strong>. <strong>Test NPI</strong> fills in a valid-looking NPI and <strong>Test ID</strong> a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so <code>MEMBER 1D</code> is fine. A member's coverage badge reads <strong>Coverage verified</strong> (coverage in force today at the facility), <strong>Coverage starts <date></strong> (recorded, but not started yet) or <strong>No coverage on file</strong>; it is not an approval step.</em></p>
+<p><em>Sign in as <strong>FACILITY-1 front desk</strong>. <strong>Test NPI</strong> fills in a valid-looking NPI and <strong>Test ID</strong> a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so <code>MEMBER 1D</code> is fine. A member's coverage badge reads <strong>Coverage verified</strong> (coverage in force today at the facility), <strong>Coverage starts <date></strong> (recorded, but not started yet) or <strong>No coverage on file</strong>; it is not an approval step. Facility staff add or complete coverage themselves with <strong>Add coverage</strong> on a member row; admins are not involved (and only see a member once a case exists).</em></p>
 <table>
 <thead>
 <tr>
@@ -1860,6 +1860,11 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 <td>P6.7</td>
 <td>In <strong>Approved by</strong> open the list</td>
 <td><em>The facility (me)</em> plus your facility's <strong>approved</strong> physicians only. A physician who is still waiting for approval, or a physician of another facility, is not offered (and the server refuses them too, with a message under the field).</td>
+</tr>
+<tr>
+<td>P6.7b</td>
+<td>Still on the <strong>Members</strong> tab: find <strong>MEMBER 1C</strong> (no coverage on file). Click <strong>Add coverage</strong>, keep the pre-filled plan and start date (today), click <strong>Record coverage</strong></td>
+<td>The badge changes from <em>No coverage on file</em> to <strong>Coverage verified</strong> and the button disappears. A member who already has coverage has no button. Automated: <code>test_member_coverage.py</code> (coverage that overlaps what is on file is refused with <code>COVERAGE_ALREADY_ON_FILE</code>; another facility's member is 404; admins and reviewers get 403; the change is written to the registry log).</td>
 </tr>
 <tr>
 <td>P6.8</td>
@@ -3019,7 +3024,7 @@ Decision by procedure:
 <li>
 <p>&#9744; <strong>P6.1-P6.5</strong> Physician request: Part A/B details, facility approval, admin approval, then usable in the wizard</p>
 </li>
-<li>&#9744; <strong>P6.6-P6.7</strong> Member added with coverage, approved by the facility or a physician, usable at once (no admin)</li>
+<li>&#9744; <strong>P6.6-P6.7b</strong> Member added with coverage, approved by the facility or a physician, usable at once (no admin)</li>
 <li>&#9744; <strong>P6.8-P6.10</strong> Duplicates refused without leaking; field-level validation</li>
 <li>&#9744; <strong>P6.11-P6.12</strong> Own facility only; members and reviewers cannot add or approve anyone</li>
 </ul>

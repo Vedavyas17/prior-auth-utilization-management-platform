@@ -221,6 +221,30 @@ class RegistryService:
         )
         return cov
 
+    def add_coverage_for_facility(
+        self, actor: Principal, member_id: uuid.UUID, data: s.CoverageIn, tracking_id
+    ) -> tuple[Member, Coverage]:
+        """Facility staff record coverage for a member of THEIR facility (e.g. one added without any).
+
+        A member who is not linked to the caller's facility is "not found". The new period may not overlap coverage
+        already on file, so staff can fill a gap but cannot rewrite or shadow existing coverage."""
+        member = self.session.scalar(
+            select(Member)
+            .join(FacilityPatient, FacilityPatient.member_id == Member.id)
+            .where(Member.id == member_id, FacilityPatient.facility_id == actor.facility_id)
+        )
+        if member is None:
+            raise NotFoundError("Member not found.")
+        for c in self.session.scalars(select(Coverage).where(Coverage.member_id == member_id)):
+            if c.start_date <= (data.end_date or date.max) and (c.end_date is None or c.end_date >= data.start_date):
+                raise ConflictError(
+                    f"{member.full_name} already has coverage on file that overlaps these dates "
+                    f"({c.start_date} to {c.end_date or 'open'}).",
+                    code=ErrorCode.COVERAGE_ALREADY_ON_FILE,
+                )
+        cov = self.add_coverage(actor, member_id, data, tracking_id)
+        return member, cov
+
     # ------------------------------------------------------------------ physicians
     def add_physician(
         self,

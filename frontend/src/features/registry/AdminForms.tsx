@@ -102,10 +102,13 @@ export function CoverageForm({
   memberId,
   memberName,
   onDone,
+  path = `/v1/admin/members/${memberId}/coverages`,
 }: {
   memberId: string;
   memberName: string;
   onDone: () => void;
+  /** Where to post: admins use their own endpoint, facility staff use `/v1/provider/members/{id}/coverages`. */
+  path?: string;
 }) {
   const toast = useToast();
   const [f, setF] = useState({ plan_name: "Oxbridge Medicare Advantage PPO", start_date: today(), end_date: "" });
@@ -114,7 +117,7 @@ export function CoverageForm({
   const submit = async () => {
     setError(undefined);
     try {
-      await api(`/v1/admin/members/${memberId}/coverages`, {
+      await api(path, {
         method: "POST",
         body: { ...f, end_date: f.end_date || null },
       });

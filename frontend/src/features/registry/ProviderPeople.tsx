@@ -10,11 +10,13 @@ import { Card, Empty, Field, fieldErrors, useToast } from "../../components/ui";
 import { STATES } from "../../constants";
 import { useLoad, useRefreshOnFocus } from "../../hooks/useLoad";
 import { today } from "../../lib/format";
+import { CoverageForm } from "./AdminForms";
 import { ApprovalBadge, CoverageBadge, NpiField, suggestMemberNumber } from "./shared";
 
 export function ProviderMembers() {
   const list = useLoad(() => api<MemberReg[]>("/v1/provider/members"));
   const docs = useLoad(() => api<PhysicianReg[]>("/v1/provider/physicians"));
+  const [coverFor, setCoverFor] = useState<{ id: string; name: string }>();
   useRefreshOnFocus(() => {
     list.reload();
     docs.reload();
@@ -64,6 +66,17 @@ export function ProviderMembers() {
 
   return (
     <div className="split">
+      {coverFor && (
+        <CoverageForm
+          memberId={coverFor.id}
+          memberName={coverFor.name}
+          path={`/v1/provider/members/${coverFor.id}/coverages`}
+          onDone={() => {
+            setCoverFor(undefined);
+            list.reload();
+          }}
+        />
+      )}
       <Card
         flush
         title="Your members"
@@ -85,6 +98,7 @@ export function ProviderMembers() {
                   <th>Date of birth</th>
                   <th>Coverage</th>
                   <th>Approved by</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -99,6 +113,13 @@ export function ProviderMembers() {
                       <CoverageBadge m={m} />
                     </td>
                     <td className="muted">{m.approved_by ?? "—"}</td>
+                    <td>
+                      {!m.coverage_in_force && (
+                        <button className="ghost" onClick={() => setCoverFor({ id: m.id, name: m.name })}>
+                          Add coverage
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

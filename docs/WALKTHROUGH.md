@@ -775,7 +775,7 @@ flowchart TD
 at the facility, who decided and when, and a rejection reason) with the Medicare details in `provider_enrollments` (`pending` until admin approves). For members: `members`, `coverages` and `facility_patients` (`approved_by_kind` facility or physician,
 `approved_by_physician_id`, who/when). The database checks that the approving physician belongs to the same facility and that a case can only be inserted for an *approved* physician. Every step writes a `registry_events` row (no patient names).
 
-*Sign in as **FACILITY-1 front desk**. **Test NPI** fills in a valid-looking NPI and **Test ID** a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so `MEMBER 1D` is fine. A member's coverage badge reads **Coverage verified** (coverage in force today at the facility), **Coverage starts <date>** (recorded, but not started yet) or **No coverage on file**; it is not an approval step.*
+*Sign in as **FACILITY-1 front desk**. **Test NPI** fills in a valid-looking NPI and **Test ID** a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so `MEMBER 1D` is fine. A member's coverage badge reads **Coverage verified** (coverage in force today at the facility), **Coverage starts <date>** (recorded, but not started yet) or **No coverage on file**; it is not an approval step. Facility staff add or complete coverage themselves with **Add coverage** on a member row; admins are not involved (and only see a member once a case exists).*
 
 | # | Try this | Expected |
 |---|---|---|
@@ -786,6 +786,7 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 | P6.5 | Back as **FACILITY-1 front desk** → New request → her NPI → **Check eligibility** | Physician **Eligible** (Part A and B). She is now in the chips and the dropdown. |
 | P6.6 | **Members** tab → **Test ID**, first name `Ingrid`, last name `Solberg`, date of birth `1955-02-11`. Plan and start date are pre-filled. **Approved by**: leave *The facility (me)*, or pick a physician. → **Add and approve member** | Toast *…approved by …*. The row shows **Coverage verified** and the **Approved by** name. No admin step. In New request step 2 she is **Eligible** straight away (use her number, name and date of birth). |
 | P6.7 | In **Approved by** open the list | *The facility (me)* plus your facility's **approved** physicians only. A physician who is still waiting for approval, or a physician of another facility, is not offered (and the server refuses them too, with a message under the field). |
+| P6.7b | Still on the **Members** tab: find **MEMBER 1C** (no coverage on file). Click **Add coverage**, keep the pre-filled plan and start date (today), click **Record coverage** | The badge changes from *No coverage on file* to **Coverage verified** and the button disappears. A member who already has coverage has no button. Automated: `test_member_coverage.py` (coverage that overlaps what is on file is refused with `COVERAGE_ALREADY_ON_FILE`; another facility's member is 404; admins and reviewers get 403; the change is written to the registry log). |
 | P6.8 | Add another member with the **same member number** | Red message *That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.* Nothing about the other member is shown. Try `4F67G89HJ01` (another facility's patient) for the same message. |
 | P6.9 | Member number `ab`; first name `R2D2`; date of birth in the future; an end date before the start date | A red message **under the field** each time. |
 | P6.10 | Physician NPI `1234567890`, or an existing one such as `2000000218` (PHYSICIAN-2A, FACILITY-2's); or no Part ticked / no Medicare ID | `1234567890`: *not a valid NPI…*; `2000000218`: *A physician with this NPI is already registered. Ask the plan's operations team to add them to your facility.* (no name leaked); the button stays disabled until a Medicare ID is given for each ticked part. |
@@ -1299,7 +1300,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **P4.1-P4.6** Cases list, detail, held vs released view, letter + PDF download, facility-level sharing, isolation between facilities
 
 - [ ] **P6.1-P6.5** Physician request: Part A/B details, facility approval, admin approval, then usable in the wizard
-- [ ] **P6.6-P6.7** Member added with coverage, approved by the facility or a physician, usable at once (no admin)
+- [ ] **P6.6-P6.7b** Member added with coverage, approved by the facility or a physician, usable at once (no admin)
 - [ ] **P6.8-P6.10** Duplicates refused without leaking; field-level validation
 - [ ] **P6.11-P6.12** Own facility only; members and reviewers cannot add or approve anyone
 

@@ -98,6 +98,7 @@ Every non-2xx response has this shape:
 | `RESUBMISSION_ALREADY_FILED` | That case was already challenged by a resubmission. | Use the UTN of the resubmission named in the message (a UTN can be challenged once). |
 | `RESUBMISSION_DETAILS_MISMATCH` | The physician or member differs from the challenged case. | Use the same rendering physician and member. |
 | `RESUBMISSION_DATE_OF_SERVICE` | A resubmission's date of service cannot be before the day after the challenged case was created. | Use the date in the message or a later one. |
+| `COVERAGE_ALREADY_ON_FILE` | Facility staff tried to record coverage whose dates overlap coverage already on file for the member. | Use dates that do not overlap the existing period. |
 | `CLINICAL_NOTE_TOO_LONG` | Note over 20,000 characters. | Shorten it. |
 
 ### Reviewing and assigning
