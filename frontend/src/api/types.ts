@@ -194,6 +194,7 @@ export type MemberReg = {
   name: string;
   date_of_birth: string;
   coverage_in_force: boolean;
+  coverage_starts?: string | null;
   plan_name: string | null;
   approved_by: string | null;
   facilities: string[];

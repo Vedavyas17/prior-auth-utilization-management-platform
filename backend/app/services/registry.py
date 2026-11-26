@@ -774,6 +774,7 @@ class RegistryService:
             name=m.full_name,
             date_of_birth=m.date_of_birth,
             coverage_in_force=active is not None,
+            coverage_starts=None if active else min((c.start_date for c in covs if c.start_date > today), default=None),
             plan_name=active.plan_name if active else None,
             gender=m.gender,
             address=_address(m.address_line1, m.city, m.state, m.postal_code),

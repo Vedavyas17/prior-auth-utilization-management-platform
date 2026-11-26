@@ -775,7 +775,7 @@ flowchart TD
 at the facility, who decided and when, and a rejection reason) with the Medicare details in `provider_enrollments` (`pending` until admin approves). For members: `members`, `coverages` and `facility_patients` (`approved_by_kind` facility or physician,
 `approved_by_physician_id`, who/when). The database checks that the approving physician belongs to the same facility and that a case can only be inserted for an *approved* physician. Every step writes a `registry_events` row (no patient names).
 
-*Sign in as **FACILITY-1 front desk**. **Test NPI** fills in a valid-looking NPI and **Test ID** a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so `MEMBER 1D` is fine.*
+*Sign in as **FACILITY-1 front desk**. **Test NPI** fills in a valid-looking NPI and **Test ID** a correctly shaped MBI (11 characters: digit, letter, letter or digit, digit, letter, letter or digit, digit, letter, letter, digit, digit). Names may contain letters, digits, spaces, apostrophes, periods and hyphens, so `MEMBER 1D` is fine. A member's coverage badge reads **Coverage verified** (coverage in force today at the facility), **Coverage starts <date>** (recorded, but not started yet) or **No coverage on file**; it is not an approval step.*
 
 | # | Try this | Expected |
 |---|---|---|

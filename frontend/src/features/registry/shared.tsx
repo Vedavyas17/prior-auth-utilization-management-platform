@@ -100,8 +100,14 @@ export const CoverageBadge = ({ m }: { m: MemberReg }) =>
     <span className="badge ok" title={m.plan_name ?? ""}>
       Coverage verified
     </span>
+  ) : m.coverage_starts ? (
+    <span className="badge info" title="Coverage is on file but has not started yet">
+      Coverage starts {m.coverage_starts}
+    </span>
   ) : (
-    <span className="badge warn">Awaiting verification</span>
+    <span className="badge warn" title="No coverage has been recorded for this member">
+      No coverage on file
+    </span>
   );
 
 // ================================================================= provider portal: your members and physicians

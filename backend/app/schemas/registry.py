@@ -410,6 +410,9 @@ class MemberOut(BaseModel):
     name: str
     date_of_birth: date
     coverage_in_force: bool
+    coverage_starts: date | None = Field(
+        default=None, description="When the member has no coverage in force today but some starts later: that date."
+    )
     plan_name: str | None
     gender: str | None = None
     address: str | None = None

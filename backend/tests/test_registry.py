@@ -814,3 +814,17 @@ def test_a_name_may_contain_digits_like_the_demo_members_but_not_other_symbols(c
         STAFF_MEMBER | {"member_number": "1C34A56EH80", "last_name": "<b>1D</b>"},
     )
     assert bad.status_code == 422
+
+
+def test_a_member_whose_coverage_starts_later_says_when_it_starts(client, auth, seeded):
+    future = STAFF_MEMBER | {
+        "member_number": "1C34A56EH81",
+        "coverage": {"plan_name": "Oxbridge Medicare Advantage PPO", "start_date": "2026-11-26"},
+    }
+    r = post(client, auth, "office_pine_tree", "/v1/provider/members", future)  # the test clock's today is 2026-11-25
+    assert r.status_code == 201
+    assert r.json()["coverage_in_force"] is False and r.json()["coverage_starts"] == "2026-11-26"
+    today_ = post(
+        client, auth, "office_pine_tree", "/v1/provider/members", STAFF_MEMBER | {"member_number": "1C34A56EH82"}
+    )
+    assert today_.json()["coverage_in_force"] is True and today_.json()["coverage_starts"] is None
