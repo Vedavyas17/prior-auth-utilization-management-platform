@@ -244,9 +244,18 @@ def test_search_by_case_id_accepts_the_full_number_or_just_the_digits(client, au
     a, b = two_cases(client, auth)
     n = int(a["case_number"].split("-")[1])
     assert n >= 1000  # case numbers are PA-1000, PA-1001, ...
-    for q in (a["case_number"], a["case_number"].lower(), f"PA-{n}", str(n), f"{n:08d}"):
+    for q in (a["case_number"], a["case_number"].lower(), f"PA-{n}", f"PA{n}", str(n)):
         assert in_bucket(client, auth, "all", f"&q={q}") == [a["case_number"]], q
     assert in_bucket(client, auth, "all", "&q=PA-99999") == []
+
+
+def test_search_by_case_number_matches_part_of_the_number(client, auth):
+    a, b = two_cases(client, auth)  # two neighbouring cases, for example PA-1000 and PA-1001
+    stem = a["case_number"].removeprefix("PA-")[:-1]  # "100": the number without its last digit
+    assert set(in_bucket(client, auth, "all", f"&q={stem}")) >= {a["case_number"], b["case_number"]}
+    assert set(in_bucket(client, auth, "all", f"&q=pa-{stem}")) >= {a["case_number"], b["case_number"]}
+    assert in_bucket(client, auth, "all", f"&q={a['case_number'].removeprefix('PA-')}") == [a["case_number"]]
+    assert in_bucket(client, auth, "all", "&q=999") == []
     assert client.get("/v1/admin/cases?bucket=bogus", headers=auth("admin")).status_code == 422
 
 

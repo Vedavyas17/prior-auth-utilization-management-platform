@@ -971,7 +971,7 @@ The **Cases** tab is organised into **folders** (sub-tabs, each with a live coun
 | **Affirmed** · **Non-affirmed** · **Dismissed** | The closed cases, one folder per final decision. |
 | **All cases** | The superset of the five folders above. |
 
-A case moves **Unassigned → Open → (Affirmed | Non-affirmed | Dismissed)** by itself as it is assigned and decided. Above the table: **search by case ID** (`PA-1001`, `pa-1001` or just `1001`), a **CPT code** dropdown (every code on any case, with how many cases use it; a case matches if *any* of its lines has the code), **physician**, **facility**, and (on closed folders) *Letters awaiting approval*.
+A case moves **Unassigned → Open → (Affirmed | Non-affirmed | Dismissed)** by itself as it is assigned and decided. Above the table: **search by case number** (`PA-1001`, `pa-1001`, `PA1001`, just `1001`, or part of it such as `100`, which finds every case number containing it), a **CPT code** dropdown (every code on any case, with how many cases use it; a case matches if *any* of its lines has the code), **physician**, **facility**, and (on closed folders) *Letters awaiting approval*.
 The tab counts follow the filters, so they always match the list.
 Clicking a case replaces the list with the **details page**: everything in the provider view plus *assigned by*, the assign / reassign card, the letters panel, both letters, the **audit trail** and the **eligibility evidence** from the wizard.
 
@@ -979,7 +979,7 @@ Clicking a case replaces the list with the **details page**: everything in the p
 |---|---|---|
 | A2.1 | **Cases** right after the four cases of section 2.6 are created | Opens on **Unassigned (4)**: PA-1000 to PA-1003. Open, Affirmed, Non-affirmed and Dismissed show **0**; All cases **4**. |
 | A2.2 | Open each folder | Each lists exactly its cases. *All cases* shows all four. |
-| A2.3 | Search `1001`, `PA-1001`, then `pa-1001` | Exactly PA-1001 each time (a case ID is matched exactly, not "contains"). Clear the box to return. |
+| A2.3 | Search `1001`, `PA-1001`, `PA1001`, then `pa-1001` | Exactly PA-1001 each time. Now search `100`: every case number that contains it (PA-1000, PA-1001, PA-1002 ...). Case number search matches part of the number; names and submission IDs are only searched by text. Clear the box to return. |
 | A2.4 | **CPT code** → `64483` (in *All cases*) | Only the cases with a 64483 line (PA-1000 and PA-1001). The tab counts change to match. Choose `64484`: PA-1000 (an *additional* line counts too). Clear the filter. |
 | A2.5 | **Unassigned** → click PA-1002 → assign to *REVIEWER-1* with a reason (`balance load`) → **All cases** (back link) | PA-1002 is no longer in **Unassigned** (now 3) and is in **Open** (1) with REVIEWER-1 as reviewer. |
 | A2.6 | Have the reviewer decide the open cases (R3.x), then look at the folders | Each case leaves **Open** / **Unassigned** and appears in Affirmed / Non-affirmed / Dismissed according to the decision. When all four are decided: **Affirmed (2)**, **Non-affirmed (1)**, **Dismissed (1)**, All cases **4**. |

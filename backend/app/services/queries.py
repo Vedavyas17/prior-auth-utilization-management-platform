@@ -6,7 +6,6 @@ import uuid
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.constants import CASE_NUMBER_PREFIX
 from app.errors import NotFoundError
 from app.models import Case, CaseMetadata, CaseProcedure, EligibilityCheck, Letter
 from app.models.enums import CaseStatus, Role
@@ -57,9 +56,9 @@ def case_filters(*, physician_id=None, facility_id=None, q: str | None = None, s
         out.append(Case.status == status)
     if q and q.strip():
         like = f"%{q.strip()}%"
-        digits = re.fullmatch(r"(?:pa-?)?0*(\d{1,8})", q.strip(), flags=re.IGNORECASE)
-        if digits:  # "4", "pa-4" and "PA-00000004" all mean exactly case 4 (not every case whose name has a 4 in it)
-            out.append(Case.case_number == f"{CASE_NUMBER_PREFIX}{int(digits.group(1))}")
+        digits = re.fullmatch(r"(?:pa-?)?(\d{1,8})", q.strip(), flags=re.IGNORECASE)
+        if digits:  # "110", "pa110" and "PA-110" all mean: case numbers that CONTAIN 110 (and nothing else is searched)
+            out.append(Case.case_number.ilike(f"%{digits.group(1)}%"))
             return out
         cols = [Case.case_number.ilike(like), Case.case_name.ilike(like), CaseMetadata.unique_id.ilike(like)]
         if search_utn:

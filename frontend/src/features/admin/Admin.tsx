@@ -226,7 +226,7 @@ export function Admin() {
                 <div className="search">
                   <Search size={15} />
                   <input
-                    placeholder="Search by case ID (PA-1004 or just 1004) or submission ID"
+                    placeholder="Search by case number (PA-1004, 1004 or part of it like 100) or submission ID"
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                   />
