@@ -628,7 +628,7 @@ These fields extend the case with the operational data a review team works from.
 
 The tab opens on a **list** (case, patient, **physician**, procedures, date of service, status, UTN) with a **search box** (case number, patient name or code) and an **All physicians** filter. Click any row: the list is replaced by a **details page** (back link *All cases*) with
 sections **Request** (facility and NPI, rendering physician and NPI, patient, **created by** and when, requester, **date of service**, **place of service**, Medicare part, diagnosis), **Procedures** (with each decision once the letters are sent), **Review and decision** (status, final decision and UTN,
-**reviewed by**, letters), **Attached document** (the PDF, **Open PDF**), **Timeline** (submitted → decision → letters sent) and the provider letter. Until an admin sends the letters the page shows *Ready for review* with no outcome, UTN, reviewer or decision step, and searching by a UTN finds nothing.
+**reviewed by**, letters), **Attached document** (the PDF, **Open PDF**), **Timeline** (submitted → every assignment and reassignment, with who it moved from and to → decision → letters sent; providers never see the assignment steps) and the provider letter. Until an admin sends the letters the page shows *Ready for review* with no outcome, UTN, reviewer or decision step, and searching by a UTN finds nothing.
 
 *These tests need the four cases from section 2.6, decided and (where stated) with letters sent: do sections 4 and 5 first, or come back here afterwards.*
 
