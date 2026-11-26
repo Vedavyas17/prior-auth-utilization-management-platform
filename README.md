@@ -14,6 +14,17 @@ Every step is audited, and the rules that matter are enforced by the database as
 
 ![How a request flows through the system, and the tech stack behind it](docs/architecture.png)
 
+**Reading the diagram**
+
+1. A provider starts a request in the wizard as an **Initial** request, or as a **Resubmission** that quotes a UTN.
+2. The facility, physician, member and clinical details are checked against the business rules; the database enforces them again.
+3. The case is created (PA-1000 and up). For 15 days no new initial case is accepted for the same facility, physician, member and CPT.
+4. An admin assigns the case, or a reviewer claims it. It then shows as **In review**.
+5. Only the assigned reviewer decides: affirm, non-affirm or dismiss. Any other reviewer can read the case.
+6. The decision letters are held until an admin approves them and sends them (the fax to the physician is simulated).
+7. The provider sees the outcome, the UTN and the letter PDF.
+8. **Resubmission:** after a non-affirm, the provider can file a new request with that case's UTN: same facility, physician and member, a date of service from the day after the case was created, within 15 days, once per UTN. A further non-affirm is challenged with the resubmission's own UTN, and the loop repeats.
+
 More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Layout
