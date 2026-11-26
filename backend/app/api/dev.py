@@ -17,6 +17,7 @@ router = APIRouter(prefix="/dev", tags=["Local dev only"])
 
 class DemoAccount(BaseModel):
     username: str
+    email: str | None = None
     display_name: str
     portal: str
     facility_name: str | None = None
@@ -41,6 +42,7 @@ def demo_accounts(session: SessionDep):
         accounts=[
             DemoAccount(
                 username=u.username,
+                email=u.email,
                 display_name=u.display_name,
                 portal=ROLE_PORTAL[u.role],
                 facility_name=f.name if f else None,

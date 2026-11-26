@@ -17,7 +17,7 @@
 
 **Also in the system** (the four boxes under the flow)
 
-- **Sign-in and access:** password sign-in gives a signed token with a role; every route checks it. Each facility sees only itself. Admins see a member only once a case exists for them. Members have a read-only API but no portal.
+- **Sign-in and access:** password sign-in gives a signed token with a role; every route checks it. Each facility sees only itself. Admins see a member only once a case exists for them. Members have a read-only API but no portal. Sign-in accepts a username or an email address with the same password; admins add reviewers from the Reviewers tab.
 - **Registry approvals:** a facility is requested and approved by an admin; a physician is approved by the facility, then by an admin; a member is approved by the facility or one of its physicians. Facility staff add coverage for their own members.
 - **Audit and support:** every step is an append-only audit row; every request has a tracking ID, rejected submissions are kept and searchable, and the `case_overview` view gives one readable row per case.
 - **Letters and UTN:** affirm and non-affirm issue a UTN; both letters are written when the decision is made and held until a second person (an admin) sends them; the fax goes out through an outbox (simulated today).
@@ -178,9 +178,10 @@ SQL; NPIs validated with the real check-digit algorithm.
 
 ### Sign-in and role-based access
 
-* **Passwords** are hashed with scrypt (`security/passwords.py`) and never returned by any endpoint. Usernames are unique; five wrong passwords lock an account for 15 minutes; unknown user, wrong password, wrong portal and wrong facility return the **same** 401 (and cost the same time), so accounts cannot be probed.
+* **Passwords** are hashed with scrypt (`security/passwords.py`) and never returned by any endpoint. Usernames are unique, and a login may also have a unique, lower-case email address (`users.email`): `POST /v1/auth/login` takes it in the `username` field and matches the username or the email, case-insensitively for the email (a username never contains `@`, so there is no ambiguity). Five wrong passwords lock an account for 15 minutes; unknown user or email, wrong password, wrong portal and wrong facility return the **same** 401 ("Incorrect username, email or password."; the lock counts failures under either form) (and cost the same time), so accounts cannot be probed.
 * **One account, one portal:** `POST /v1/auth/login` takes the portal being entered and refuses an account whose role is not that portal's (and, for providers, whose facility is not the chosen one). Every API route then enforces **permissions** server-side from the token's role, so a provider token gets 403 on admin and reviewer routes whatever the UI does.
 * **Sessions:** a signed JWT carrying a `ver` claim equal to the user's `token_version`. **Sign-out increments it**, which invalidates every token already issued (copying a token and replaying it after sign-out gives 401). The browser keeps the token in `localStorage` so reloads stay signed in; sign-out removes it, a 401 removes it, and other tabs follow via the `storage` event. API responses are `Cache-Control: no-store`.
+* **Reviewers** are added by an admin (`GET/POST /v1/admin/reviewers`, Reviewers tab); the addition is logged as `reviewer_added` without the password. Deactivating a reviewer is not built.
 * **Not production yet:** the identity service would normally own passwords (SSO / MFA), tokens would live in an httpOnly cookie rather than `localStorage`, and the public facility-request form and login need a CAPTCHA / rate limit in front of them.
 
 ### Registry: the permission ladder

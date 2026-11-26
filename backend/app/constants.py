@@ -18,10 +18,13 @@ LETTER_FOOTER = "Utilization Management Department"
 # ---------------------------------------------------------------------------------------------------- sign-in
 LOGIN_MAX_FAILURES = 5  # consecutive wrong passwords before the account locks
 LOGIN_LOCK_FOR = timedelta(minutes=15)
-INVALID_CREDENTIALS_MESSAGE = "Incorrect username or password."  # one message for every kind of failure
+INVALID_CREDENTIALS_MESSAGE = "Incorrect username, email or password."  # one message for every kind of failure
 TOKEN_TTL = timedelta(hours=8)
 USERNAME_RULE = "3-30 characters: lower-case letters, digits, dot, dash or underscore (start with a letter or digit)"
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,29}$")
+EMAIL_RULE = "a valid email address such as name@demo.com"
+EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
+DEMO_EMAIL_DOMAIN = "demo.com"  # seeded accounts: <username>@demo.com
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 PASSWORD_RULE = "at least 8 characters, with at least one letter and one digit"

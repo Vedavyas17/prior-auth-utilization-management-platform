@@ -25,7 +25,7 @@ Case numbers count up from PA-1000 in the order you create cases. If you create 
 <li><a href="#2-test-data-cheat-sheet">2. Test data cheat sheet</a>: who to sign in as, facilities, physicians, members, codes, and the four cases the scenarios create</li>
 <li><a href="#3-provider-portal">3. Provider portal</a>: the 4-step wizard and the cases list</li>
 <li><a href="#4-reviewer-portal">4. Reviewer portal</a>: queue, my cases, all cases (read-only), claim, affirm / non-affirm / dismiss</li>
-<li><a href="#5-admin-portal">5. Admin portal</a>: workload, assign, send letters, audit trail, faxes, support</li>
+<li><a href="#5-admin-portal">5. Admin portal</a>: workload, assign, send letters, audit trail, faxes, support, adding reviewers</li>
 <li><a href="#6-members-inside-the-admin-portal">6. Members (inside the admin portal)</a></li>
 <li><a href="#7-letters-tracking-ids-and-fax">7. Letters, tracking IDs and fax</a></li>
 <li><a href="#8-cross-cutting-behaviour-and-how-to-demo-it">8. Cross-cutting behaviour</a></li>
@@ -75,13 +75,13 @@ make ui        # UI   -&gt; terminal 2   (run `make ui-install` once first)
 <pre><code class="language-bash">make reset    # drops the database, migrates, loads the demo dataset (zero cases; the next case is PA-1000)
 make run
 </code></pre>
-<p><strong>Signing in.</strong> Every portal needs a <strong>username and password</strong>. The home screen has three cards:</p>
+<p><strong>Signing in.</strong> Every portal needs a <strong>username or email address, and a password</strong>. The box is labelled <em>Username or email</em>. The home screen has three cards:</p>
 <ul>
 <li><strong>Provider portal</strong> first asks <strong>which facility you are working for</strong>, then asks for that facility's username and password. A <strong>Request a new facility</strong> card lets anyone ask to join (an admin must approve it, section 5.8; the applicant chooses their own username and password in the request).</li>
-<li><strong>Reviewer portal</strong> asks for a reviewer's username and password.</li>
-<li><strong>Admin portal</strong> asks for the admin's username and password.</li>
+<li><strong>Reviewer portal</strong> asks for a reviewer's username or email and password.</li>
+<li><strong>Admin portal</strong> asks for the admin's username or email and password.</li>
 </ul>
-<p>Each account works <strong>only in its own portal</strong>: a provider's correct password does not open the admin or reviewer portal (and a facility's account does not open another facility). Wrong username, wrong password, wrong portal and wrong facility all give the same message, and <strong>five wrong passwords lock the account for 15 minutes</strong>.</p>
+<p>Each account works <strong>only in its own portal</strong>: a provider's correct password does not open the admin or reviewer portal (and a facility's account does not open another facility). Wrong username or email, wrong password, wrong portal and wrong facility all give the same message, <em>Incorrect username, email or password.</em>, and <strong>five wrong passwords lock the account for 15 minutes</strong>, counted together whether the username or the email was typed. The email is not case sensitive; a username can never contain <code>@</code>, so the two cannot be confused. The password is the same either way.</p>
 <p>The session is kept in the browser's <code>localStorage</code>, so reloading keeps you signed in. <strong>Sign out</strong> (top right) removes it <strong>and revokes it on the server</strong> (every token issued for that account stops working), so the Back button, a copied token or an old tab cannot sign you in again.
 While signed in there is no way to switch accounts: the browser's Back button stays inside your portal, and you must sign out first. There is no member portal; admins see all member details (section 6).</p>
 <p><strong>Demo accounts</strong> (every seeded account has the password <code>oXbRiDgEhEaLtH@26</code>; on a local install the sign-in page also lists them and fills them in for you):</p>
@@ -90,6 +90,7 @@ While signed in there is no way to switch accounts: the browser's Back button st
 <tr>
 <th>Portal</th>
 <th>Username</th>
+<th>Email</th>
 <th>Person</th>
 </tr>
 </thead>
@@ -97,26 +98,30 @@ While signed in there is no way to switch accounts: the browser's Back button st
 <tr>
 <td>Admin</td>
 <td><code>admin1</code> · <code>admin2</code></td>
+<td><code>admin1@demo.com</code> · <code>admin2@demo.com</code></td>
 <td>ADMIN-1 · ADMIN-2 (both see the same data)</td>
 </tr>
 <tr>
 <td>Reviewer</td>
 <td><code>reviewer1</code> · <code>reviewer2</code> · <code>reviewer3</code></td>
+<td><code>reviewer1@demo.com</code> · <code>reviewer2@demo.com</code> · <code>reviewer3@demo.com</code></td>
 <td>REVIEWER-1 · REVIEWER-2 · REVIEWER-3 (three reviewers, none linked to any patient, physician or facility)</td>
 </tr>
 <tr>
 <td>Provider: FACILITY-1</td>
 <td><code>facility1.frontdesk</code> · <code>facility1.billing</code></td>
+<td><code>facility1.frontdesk@demo.com</code> · <code>facility1.billing@demo.com</code></td>
 <td>FACILITY-1 front desk · FACILITY-1 billing</td>
 </tr>
 <tr>
 <td>Provider: FACILITY-2</td>
 <td><code>facility2.frontdesk</code></td>
+<td><code>facility2.frontdesk@demo.com</code></td>
 <td>FACILITY-2 front desk</td>
 </tr>
 </tbody>
 </table>
-<p>Wherever this guide says <strong>"Sign in as X"</strong>, that means: <em>Sign out → pick the portal (→ the facility) → enter X's username and the password.</em></p>
+<p>Wherever this guide says <strong>"Sign in as X"</strong>, that means: <em>Sign out → pick the portal (→ the facility) → enter X's username (or email) and the password.</em></p>
 <p><em>Sign-in tests (any browser):</em></p>
 <table>
 <thead>
@@ -130,7 +135,7 @@ While signed in there is no way to switch accounts: the browser's Back button st
 <tr>
 <td>S1</td>
 <td><strong>Admin portal</strong> → username <code>admin1</code>, a wrong password</td>
-<td><em>Incorrect username or password.</em> Nothing is stored (DevTools → Application → Local Storage shows no <code>pa.session</code>).</td>
+<td><em>Incorrect username, email or password.</em> Nothing is stored (DevTools → Application → Local Storage shows no <code>pa.session</code>).</td>
 </tr>
 <tr>
 <td>S2</td>
@@ -166,6 +171,26 @@ While signed in there is no way to switch accounts: the browser's Back button st
 <td>S8</td>
 <td><strong>Reviewer portal</strong> → <code>reviewer1</code> → Back → <strong>Sign out</strong> → <code>reviewer2</code></td>
 <td>Back keeps you as REVIEWER-1; only after Sign out can REVIEWER-2 sign in. Five wrong passwords for any account (e.g. <code>admin2</code>) show <em>Too many failed attempts</em>; run this last, then <code>make reset</code> to undo.</td>
+</tr>
+<tr>
+<td>S9</td>
+<td><strong>Admin portal</strong> → <code>admin1@demo.com</code> / <code>oXbRiDgEhEaLtH@26</code>; then Sign out and repeat on the <strong>Reviewer portal</strong> with <code>reviewer1@demo.com</code> and on the <strong>Provider portal</strong> → <em>FACILITY-1</em> with <code>facility1.frontdesk@demo.com</code></td>
+<td>Each signs in exactly as with the username, with the same password and the same name in the top bar.</td>
+</tr>
+<tr>
+<td>S10</td>
+<td><strong>Admin portal</strong> → <code>ADMIN1@Demo.COM</code> (different letter case)</td>
+<td>Signs in: the email is not case sensitive. (A username is still typed in its own lower case.)</td>
+</tr>
+<tr>
+<td>S11</td>
+<td><strong>Reviewer portal</strong> → <code>reviewer1@demo.com</code>, a wrong password</td>
+<td><em>Incorrect username, email or password.</em>, the same message as for a wrong username.</td>
+</tr>
+<tr>
+<td>S12</td>
+<td>Mixed lock: <strong>Reviewer portal</strong>, three wrong passwords with <code>reviewer3</code>, then two with <code>reviewer3@demo.com</code>, then the right password with either</td>
+<td>The 5th failure shows <em>Too many failed attempts</em>: failures count together. Even the right password is refused for 15 minutes with either form. Run this last, then <code>make reset</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -2160,7 +2185,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </table>
 <hr />
 <h2 id="5-admin-portal">5. Admin portal</h2>
-<p>Sign in as <strong>ADMIN-1</strong>. The page header says <em>Operations</em>. Six tabs:</p>
+<p>Sign in as <strong>ADMIN-1</strong>. The page header says <em>Operations</em>. Seven tabs:</p>
 <table>
 <thead>
 <tr>
@@ -2190,6 +2215,10 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 <td>Every member who has a case, across every facility, with coverage, who approved them and their cases (section 6). A member with no case is not shown.</td>
 </tr>
 <tr>
+<td><strong>Reviewers</strong></td>
+<td>Every reviewer with name, username, email, open cases and Active / Inactive, plus an <strong>Add a reviewer</strong> form (section 5.9)</td>
+</tr>
+<tr>
 <td><strong>Support</strong></td>
 <td>Find a submission by tracking id; recent rejections; failed eligibility checks</td>
 </tr>
@@ -2208,6 +2237,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
   S --&gt; LF[&quot;Letters &amp; faxes tab:&lt;br/&gt;awaiting approval list + fax deliveries&quot;]
   S --&gt; RG[&quot;Registry tab: facility requests, physician approvals,&lt;br/&gt;facilities, physicians, needs verification, activity&quot;]
   S --&gt; MB[&quot;Members tab: members with a case, coverage, cases&quot;]
+  S --&gt; RV[&quot;Reviewers tab: reviewer table +&lt;br/&gt;Add a reviewer form&quot;]
   S --&gt; SUP[&quot;Support tab: find by tracking id, rejections,&lt;br/&gt;failed eligibility checks&quot;]
 </pre>
 <h3 id="51-overview-counters-and-reviewer-workload">5.1 Overview: counters and reviewer workload</h3>
@@ -2746,6 +2776,66 @@ Admin cannot approve before the facility has (the server answers <code>INVALID_A
 </tr>
 </tbody>
 </table>
+<h3 id="59-the-reviewers-tab-adding-reviewers">5.9 The Reviewers tab: adding reviewers</h3>
+<p>The <strong>Reviewers</strong> tab sits between <strong>Members</strong> and <strong>Support</strong>. It shows a table of every reviewer (<strong>Name</strong>, <strong>Username</strong>, <strong>Email</strong>, <strong>Open cases</strong>, <strong>Active / Inactive</strong>) and an <strong>Add a reviewer</strong> form with <strong>Name</strong>, <strong>Username</strong>, <strong>Email (optional)</strong> and <strong>Password</strong>. The username is 3-30 characters: lower-case letters, digits, dot, dash or underscore. The password needs 8 or more characters with at least one letter and one digit. <strong>Deactivating a reviewer is not built yet.</strong></p>
+<p><strong>Backend:</strong> <code>GET /v1/admin/reviewers</code> and <code>POST /v1/admin/reviewers</code> (201), admin only (403 for providers and reviewers). A username already used gives 409 <code>USERNAME_UNAVAILABLE</code>, an email already used gives 409 <code>EMAIL_UNAVAILABLE</code>, bad fields give 422 with a message per field. The addition is written to the registry log as <code>reviewer_added</code> (the password is never logged).</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Try this</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A11.1</td>
+<td><strong>Admin → Reviewers</strong></td>
+<td>A table with REVIEWER-1, REVIEWER-2 and REVIEWER-3: usernames <code>reviewer1</code>..<code>reviewer3</code>, emails <code>reviewer1@demo.com</code>..<code>reviewer3@demo.com</code>, open cases, <strong>Active</strong>.</td>
+</tr>
+<tr>
+<td>A11.2</td>
+<td><strong>Add a reviewer</strong>: Name <code>REVIEWER-4</code>, Username <code>reviewer4</code>, Email <code>reviewer4@demo.com</code>, Password <code>Passw0rd1</code> → submit</td>
+<td>A success toast; REVIEWER-4 appears in the table with 0 open cases and <strong>Active</strong>. The form is cleared.</td>
+</tr>
+<tr>
+<td>A11.3</td>
+<td>Add another with the same username <code>reviewer4</code> and a different email</td>
+<td>Refused under the Username field: the username is already used (409 <code>USERNAME_UNAVAILABLE</code>). Nothing is created.</td>
+</tr>
+<tr>
+<td>A11.4</td>
+<td>Add another with a new username <code>reviewer5</code> and the email <code>Reviewer4@Demo.com</code></td>
+<td>Refused under the Email field (409 <code>EMAIL_UNAVAILABLE</code>): the check ignores letter case.</td>
+</tr>
+<tr>
+<td>A11.5</td>
+<td>Add one with the password <code>password</code> (no digit), then <code>abc1</code> (too short)</td>
+<td>Refused with a message under the Password field (422). A username like <code>Bad Name</code> or <code>ab</code> is also refused under the Username field.</td>
+</tr>
+<tr>
+<td>A11.6</td>
+<td>Sign out. <strong>Reviewer portal</strong> → <code>reviewer4@demo.com</code> / <code>Passw0rd1</code> (then again with <code>reviewer4</code>)</td>
+<td>Signs in as REVIEWER-4 straight away with either form; the Queue is empty or shows the unassigned cases.</td>
+</tr>
+<tr>
+<td>A11.7</td>
+<td>As <code>admin1</code> open a case's detail and look at the <strong>Assign to</strong> list; assign a case to REVIEWER-4 with a reason</td>
+<td>REVIEWER-4 is in the list. After assigning, <strong>Overview → Reviewer workload</strong> shows REVIEWER-4 with <strong>1</strong> open case, and so does the Reviewers tab.</td>
+</tr>
+<tr>
+<td>A11.8</td>
+<td><strong>Registry → Activity</strong></td>
+<td>A <code>reviewer_added</code> row for <code>reviewer4</code> with who added it and when; no password anywhere.</td>
+</tr>
+<tr>
+<td>A11.9</td>
+<td>A provider or reviewer token on <code>GET /v1/admin/reviewers</code> in Swagger</td>
+<td>403.</td>
+</tr>
+</tbody>
+</table>
+<p>Run these last (or <code>make reset</code> afterwards): the extra reviewer changes the workload and "Assign to" lists used by other sections.</p>
 <hr />
 <h2 id="6-members-inside-the-admin-portal">6. Members (inside the admin portal)</h2>
 <p>There is <strong>no separate member portal</strong>. Admins hold the cumulative picture, so the member details live in the admin portal: <strong>Admin → Members</strong>. <strong>Admins only see a member once a case exists for them.</strong> A member a facility adds, or runs an eligibility check on, stays known to that facility alone until a case is created.</p>
@@ -2976,6 +3066,7 @@ Decision by procedure:
 <li>&#9744; <strong>S1-S3</strong> Credentials required; wrong portal refused; session stored</li>
 <li>&#9744; <strong>S4-S6</strong> Back cannot switch accounts; sign-out clears and revokes</li>
 <li>&#9744; <strong>S7-S8</strong> Facility isolation at sign-in; reviewer accounts; lockout</li>
+<li>&#9744; <strong>S9-S12</strong> Sign in with the email on every portal; email letter case ignored; wrong password with the email; lock counted across username and email</li>
 <li>&#9744; <strong>P0.1-P0.3</strong> Facility picker; only that facility is visible; no switching, only Sign out</li>
 <li>&#9744; <strong>P0.4-P0.5</strong> Request a new facility: nothing exists until the admin approves</li>
 <li>&#9744; <strong>P1.1</strong> Happy path: Part B case with PHYSICIAN-1A</li>
@@ -3065,6 +3156,7 @@ Decision by procedure:
 <li>&#9744; <strong>A9.11-A9.12</strong> Registry activity log; append-only</li>
 <li>&#9744; <strong>A10.1-A10.3</strong> Facility requests: approve (creates facility + login), reject, duplicates</li>
 <li>&#9744; <strong>A10.4</strong> Facility detail: all its physicians and members (admin only)</li>
+<li>&#9744; <strong>A11.1-A11.8</strong> Reviewers tab: list, add a reviewer, duplicate username / email refused, weak password refused, new reviewer signs in with the email, is assigned a case, shows in the workload card, registry log</li>
 </ul>
 <h3 id="members-admin">Members (admin)</h3>
 <ul>
@@ -3093,8 +3185,8 @@ Decision by procedure:
 <tr>
 <td><code>users</code></td>
 <td>identity</td>
-<td>Everyone who can sign in (role: member / provider_office / reviewer / admin)</td>
-<td>seed</td>
+<td>Everyone who can sign in (role: member / provider_office / reviewer / admin). New column <code>email</code> (optional, stored lower case, unique, shape-checked; migration 0016)</td>
+<td>seed; admin Reviewers tab</td>
 </tr>
 <tr>
 <td><code>facilities</code></td>
@@ -3243,7 +3335,7 @@ Decision by procedure:
 <tr>
 <td><code>users</code> (sign-in columns)</td>
 <td>identity</td>
-<td><code>username</code> (unique), <code>password_hash</code> (scrypt, never returned by any endpoint), <code>failed_logins</code>, <code>locked_until</code>, <code>token_version</code> (sign-out increments it)</td>
+<td><code>username</code> (unique), <code>email</code> (unique, lower case, optional), <code>password_hash</code> (scrypt, never returned by any endpoint), <code>failed_logins</code>, <code>locked_until</code>, <code>token_version</code> (sign-out increments it)</td>
 <td>sign-in / sign-out</td>
 </tr>
 <tr>
@@ -3382,6 +3474,11 @@ Every route requires one named permission; anything else returns 403.</p>
 <td>Support + workload</td>
 </tr>
 <tr>
+<td>Admin (reviewers)</td>
+<td><code>GET /v1/admin/reviewers</code> · <code>POST /v1/admin/reviewers</code> (201)</td>
+<td>List reviewers (name, username, email, open cases, active); add one. Admin only (403 otherwise). A used username or email gives 409 <code>USERNAME_UNAVAILABLE</code> / <code>EMAIL_UNAVAILABLE</code>; bad fields give 422</td>
+</tr>
+<tr>
 <td>Provider (registry)</td>
 <td><code>GET/POST /v1/provider/members</code> · <code>GET/POST /v1/provider/physicians</code> · <code>POST /v1/provider/physicians/{id}/approve</code></td>
 <td>Your facility's people. A physician request carries Part A/B details and needs facility then admin approval; a member carries coverage and an approver (facility or physician)</td>
@@ -3404,7 +3501,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td>Sign in</td>
 <td><code>POST /v1/auth/login</code> (username, password, portal, facility) · <code>GET /v1/auth/me</code> · <code>POST /v1/auth/logout</code></td>
-<td>Real sign-in; logout revokes every token of that account</td>
+<td>Real sign-in. The <code>username</code> field accepts the username <strong>or</strong> the email address (email not case sensitive). <code>me</code> returns the user's <code>email</code>. Logout revokes every token of that account</td>
 </tr>
 <tr>
 <td>Public</td>
@@ -3421,7 +3518,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <p>Error codes and their fixes appear in the red error boxes in the UI and in every error response (<code>code</code>, <code>message</code>, <code>fix</code>, <code>tracking_id</code>).</p>
 <hr />
 <h2 id="12-automated-tests-reset-and-troubleshooting">12. Automated tests, reset and troubleshooting</h2>
-<p><code>make test</code> runs <strong>409 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
+<p><code>make test</code> runs <strong>430 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
 <table>
 <thead>
 <tr>
@@ -3497,6 +3594,11 @@ Every route requires one named permission; anything else returns 403.</p>
 <td>Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password</td>
 </tr>
 <tr>
+<td><code>test_login_and_reviewers.py</code></td>
+<td>19</td>
+<td>Sign-in by username or email (email case-insensitive, same password, one failure message, lock counted across both), <code>email</code> on the session user, admin list and add reviewers (409 duplicates, 422 weak fields, 403 for other roles), the new reviewer signs in and is assignable, the <code>reviewer_added</code> log row</td>
+</tr>
+<tr>
 <td><code>test_registry.py</code></td>
 <td>58</td>
 <td>A facility request that creates nothing until an admin approves (public endpoint, validation, duplicates, reject), admin drill-downs, facilities never seeing each other, physician request → facility approval → admin approval (and rejection with reason, no jumping the queue, only your own facility), member approved by facility or a physician with no admin, validation, duplicates without leaks, verification queue, a brand-new provider + physician + member completing the whole wizard, DB guards, append-only audit</td>
@@ -3508,7 +3610,7 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td><code>test_contract.py</code></td>
-<td>64</td>
+<td>66</td>
 <td>Every route has a permission; error catalogue matches the code; OpenAPI shape</td>
 </tr>
 <tr>
@@ -3538,7 +3640,7 @@ Every route requires one named permission; anything else returns 403.</p>
 </thead>
 <tbody>
 <tr>
-<td>Sign-in says <em>Incorrect username or password</em> for a demo account</td>
+<td>Sign-in says <em>Incorrect username, email or password.</em> for a demo account</td>
 <td>Database not seeded (<code>make seed</code>), or the account is locked after 5 failures (wait 15 minutes or re-seed). The password is <code>oXbRiDgEhEaLtH@26</code></td>
 </tr>
 <tr>
@@ -3642,6 +3744,10 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><strong>Member approval</strong></td>
 <td>A member added by staff is approved by the facility or one of its physicians; no admin step</td>
+</tr>
+<tr>
+<td><strong>Reviewer (added by an admin)</strong></td>
+<td>A login with the reviewer role. Admins create them in the Reviewers tab; they sign in with the username or the email address and the new reviewer can be assigned cases at once. Deactivating is not built</td>
 </tr>
 <tr>
 <td><strong>Held / released letters</strong></td>

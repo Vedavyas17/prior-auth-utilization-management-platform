@@ -7,6 +7,7 @@ export type Role = "member" | "provider_office" | "reviewer" | "admin";
 export type User = {
   id: string;
   username?: string;
+  email?: string | null;
   display_name: string;
   role: Role;
   facility_id?: string | null;
@@ -310,4 +311,15 @@ export type ResubmissionLookup = {
   earliest_date_of_service: string;
   valid_until: string;
   problems: ErrorDetail[];
+};
+
+/** A reviewer login, as the admin's Reviewers tab lists it. */
+export type ReviewerReg = {
+  id: string;
+  display_name: string;
+  username: string | null;
+  email: string | null;
+  is_active: boolean;
+  open_cases: number;
+  created_at: string;
 };

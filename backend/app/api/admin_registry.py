@@ -25,6 +25,29 @@ Admin = Annotated[Principal, Depends(require(Permission.ADMIN_REGISTRY))]
 Conflict = {409: {"model": ErrorResponse, "description": "Already registered / details do not match."}}
 
 
+@router.get("/reviewers", response_model=list[s.ReviewerOut], summary="All reviewers, with their open cases")
+def list_reviewers(session: SessionDep, clock: ClockDep, _: Admin):
+    return RegistryService(session, clock).list_reviewers()
+
+
+@router.post(
+    "/reviewers",
+    response_model=s.ReviewerOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a reviewer",
+    description="Creates a reviewer sign-in (name, username, optional email, password). The reviewer can sign in "
+    "to the reviewer portal straight away, with the username or the email, and is offered when assigning cases. "
+    "A username or email that is already used is 409. The change is recorded in the registry log.",
+    responses={409: {"model": ErrorResponse, "description": "USERNAME_UNAVAILABLE or EMAIL_UNAVAILABLE"}},
+)
+def add_reviewer(
+    payload: s.ReviewerIn, session: SessionDep, clock: ClockDep, tracking_id: TrackingIdDep, principal: Admin
+):
+    svc = RegistryService(session, clock)
+    reviewer = svc.add_reviewer(principal, payload, tracking_id)
+    return next(r for r in svc.list_reviewers() if r.id == reviewer.id)
+
+
 @router.get("/facilities", response_model=PageOut[s.FacilityOut], summary="All providers (facilities)")
 def list_facilities(session: SessionDep, clock: ClockDep, page: PageDep, _: Admin):
     svc, today = RegistryService(session, clock), clock.today_in("UTC")

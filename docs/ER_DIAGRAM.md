@@ -1,6 +1,6 @@
 # Entity-relationship diagrams
 
-Generated from the live database by `make er-diagram`: **26 tables, 263 columns, 57 foreign keys**. Do not edit by hand; re-run the script after a migration.
+Generated from the live database by `make er-diagram`: **26 tables, 264 columns, 57 foreign keys**. Do not edit by hand; re-run the script after a migration.
 
 ## How to read it
 
@@ -482,6 +482,7 @@ erDiagram
         integer failed_logins
         timestamp locked_until "null"
         integer token_version
+        text email "null"
     }
     facilities |o--o{ facility_requests : "facility_id"
     facilities |o--o{ provider_enrollments : "facility_id"
@@ -580,6 +581,7 @@ erDiagram
         integer failed_logins
         timestamp locked_until "null"
         integer token_version
+        text email "null"
     }
     facilities ||--o{ facility_patients : "facility_id"
     facilities ||--o{ facility_physicians : "facility_id"

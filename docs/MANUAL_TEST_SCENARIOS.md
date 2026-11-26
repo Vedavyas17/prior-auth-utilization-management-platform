@@ -11,16 +11,16 @@ Every scenario discussed while building this project, as one checklist you can r
 
 ## 0. The cast (demo dataset)
 
-Password for **every** account: `oXbRiDgEhEaLtH@26`
+Password for **every** account: `oXbRiDgEhEaLtH@26`. Every demo account's **email** is its username plus `@demo.com` (for example `admin1@demo.com`, `reviewer1@demo.com`, `facility1.frontdesk@demo.com`); sign-in accepts the username or the email.
 
-| Portal | Username | Name | What it is for |
+| Portal | Username (email) | Name | What it is for |
 |---|---|---|---|
-| Admin | `admin1`, `admin2` | ADMIN-1, ADMIN-2 | Two admins who see the same data |
-| Reviewer | `reviewer1` | REVIEWER-1 | Any reviewer: no link to patients, physicians or facilities |
-| Reviewer | `reviewer2` | REVIEWER-2 | Same as REVIEWER-1; used as the "other reviewer" in the view-only and reassign tests |
-| Reviewer | `reviewer3` | REVIEWER-3 | Same as REVIEWER-1 |
-| Provider (FACILITY-1) | `facility1.frontdesk`, `facility1.billing` | FACILITY-1 front desk / billing | Two logins of one facility see the same data |
-| Provider (FACILITY-2) | `facility2.frontdesk` | FACILITY-2 front desk | |
+| Admin | `admin1`, `admin2` (`admin1@demo.com`, `admin2@demo.com`) | ADMIN-1, ADMIN-2 | Two admins who see the same data |
+| Reviewer | `reviewer1` (`reviewer1@demo.com`) | REVIEWER-1 | Any reviewer: no link to patients, physicians or facilities |
+| Reviewer | `reviewer2` (`reviewer2@demo.com`) | REVIEWER-2 | Same as REVIEWER-1; used as the "other reviewer" in the view-only and reassign tests |
+| Reviewer | `reviewer3` (`reviewer3@demo.com`) | REVIEWER-3 | Same as REVIEWER-1 |
+| Provider (FACILITY-1) | `facility1.frontdesk`, `facility1.billing` (`facility1.frontdesk@demo.com`, `facility1.billing@demo.com`) | FACILITY-1 front desk / billing | Two logins of one facility see the same data |
+| Provider (FACILITY-2) | `facility2.frontdesk` (`facility2.frontdesk@demo.com`) | FACILITY-2 front desk | |
 
 | Facility | Where / Medicare | Physician (NPI printed in the app) | Behaviour |
 |---|---|---|---|
@@ -51,8 +51,8 @@ Handy codes (all in the dropdowns): **CPT 64483** with diagnosis **M54.16** (a n
 | # | Do this | You should see | ✔ |
 |---|---|---|---|
 | S1 | Home screen | Three cards only: Provider, Reviewer, Admin. No member portal. No "sign in as" dropdown anywhere | ☐ |
-| S2 | **Admin portal**, username `admin1`, a wrong password | "Incorrect username or password." Nothing saved (DevTools > Application > Local Storage has no `pa.session`) | ☐ |
-| S3 | **Admin portal**, `facility1.frontdesk` / `oXbRiDgEhEaLtH@26` | The **same** "Incorrect username or password." A provider cannot enter the admin portal | ☐ |
+| S2 | **Admin portal** (the box is labelled "Username or email"), username `admin1`, a wrong password | "Incorrect username, email or password." Nothing saved (DevTools > Application > Local Storage has no `pa.session`) | ☐ |
+| S3 | **Admin portal**, `facility1.frontdesk` / `oXbRiDgEhEaLtH@26` | The **same** "Incorrect username, email or password." A provider cannot enter the admin portal | ☐ |
 | S4 | **Admin portal**, `reviewer1` / `oXbRiDgEhEaLtH@26` | Same message: a reviewer cannot enter the admin portal | ☐ |
 | S5 | **Reviewer portal**, `admin1` | Same message. **Provider portal > FACILITY-2**, `facility1.frontdesk` also gives the same message (right password, wrong facility) | ☐ |
 | S6 | **Admin portal**, `admin1` / `oXbRiDgEhEaLtH@26` | You are in *Operations*; the top bar shows ADMIN-1 and **Sign out**; Local Storage now has `pa.session` | ☐ |
@@ -63,12 +63,17 @@ Handy codes (all in the dropdowns): **CPT 64483** with diagnosis **M54.16** (a n
 | S11 | Paste the dead token back into Local Storage and reload | You are NOT signed in and the stale token is removed | ☐ |
 | S12 | Sign in as `admin2` | Works. Both admins see exactly the same data | ☐ |
 | S13 | Open the app in two tabs, sign in in one, sign out in the other | The first tab returns to the home screen | ☐ |
-| S14 | **Run this last in the section.** **Admin portal**, `admin2`, a wrong password five times, then the right one | After the 5th failure: "Too many failed attempts"; even the right password is refused for 15 minutes. Other accounts (including `admin1`) still work. To undo: `make reset` | ☐ |
+| S14 | **Run this last in the section** (S24 also locks an account). **Admin portal**, `admin2`, a wrong password five times, then the right one | After the 5th failure: "Too many failed attempts"; even the right password is refused for 15 minutes. Other accounts (including `admin1`) still work. To undo: `make reset` | ☐ |
 | S15 | **Reviewer portal** `reviewer1`, press Back, then **Sign out**, then sign in as `reviewer2` | Back keeps you as REVIEWER-1; only after signing out can another reviewer sign in | ☐ |
 | S16 | **Provider portal** | "Which facility are you working for?": FACILITY-1 and FACILITY-2 cards plus **Request a new facility**. Nothing else about any facility is shown | ☐ |
 | S17 | **FACILITY-1** > `facility1.frontdesk` | The whole page is FACILITY-1: physicians 1A-1C, members 1A-1C. **No sign of FACILITY-2 anywhere**, no facility switcher | ☐ |
 | S18 | Sign out, **FACILITY-2** > `facility2.frontdesk` | Only 2A-2C and 4F67G89HJ01-2C | ☐ |
 | S19 | Sign in as `facility1.billing` (FACILITY-1) | Same facility, same data as the front desk login | ☐ |
+| S20 | The sign-in page's demo-account list (local install) | Each account is shown with its email (`admin1@demo.com` ...); the sign-in box is labelled "Username or email" | ☐ |
+| S21 | Sign in with the **email** on each portal: **Admin** `admin1@demo.com`, **Reviewer** `reviewer1@demo.com`, **Provider > FACILITY-1** `facility1.frontdesk@demo.com` (same password, signing out between) | Each signs in as the same person as with the username; the top bar shows the same name | ☐ |
+| S22 | **Admin portal**, `ADMIN1@Demo.COM` / `oXbRiDgEhEaLtH@26` | Signs in: the email is not case sensitive | ☐ |
+| S23 | **Reviewer portal**, `reviewer1@demo.com` with a wrong password | "Incorrect username, email or password." (the same message as for a wrong username). Wrong portal with a right email (`reviewer1@demo.com` on the Admin portal) gives it too | ☐ |
+| S24 | **Run last.** **Reviewer portal**, `reviewer3` with a wrong password three times, then `reviewer3@demo.com` with a wrong password twice, then the right password with either | The 5th failure shows "Too many failed attempts": failures are counted together. The right password is refused with either form for 15 minutes. Undo: `make reset` | ☐ |
 
 ---
 
@@ -323,6 +328,15 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 | X4 | **Admin > Support** > paste a **Tracking id** from a rejected submission (C9) | Shows the rejected attempt with every error and field | ☐ |
 | X5 | Support > **Recent rejections** and recent failed eligibility checks | Lists them with codes | ☐ |
 | X6 | Admin > Letters & faxes | Fax delivery table with status sent / queued / failed | ☐ |
+| X7 | **Admin > Reviewers** | Table of REVIEWER-1 to 3: name, username, email, open cases, Active. Tab sits between Members and Support | ☐ |
+| X8 | **Add a reviewer**: Name `REVIEWER-4`, Username `reviewer4`, Email `reviewer4@demo.com`, Password `Passw0rd1` | Toast; REVIEWER-4 appears in the table, 0 open cases, Active | ☐ |
+| X9 | Add another reviewer with the username `reviewer4` | Refused under Username (409 `USERNAME_UNAVAILABLE`); nothing created | ☐ |
+| X10 | Add one with the email `Reviewer4@Demo.com` and a new username | Refused under Email (409 `EMAIL_UNAVAILABLE`); letter case is ignored | ☐ |
+| X11 | Add one with the password `password`, then `abc1`; and the username `Bad Name` | Refused with a message under the field (422) each time | ☐ |
+| X12 | Sign out. **Reviewer portal**, `reviewer4@demo.com` / `Passw0rd1`, then `reviewer4` | Signs in at once with either; the Queue lists the unassigned cases | ☐ |
+| X13 | As admin, assign a case to **REVIEWER-4** (it is in the "Assign to" list); open **Overview** | Reviewer workload shows REVIEWER-4 with 1 open case | ☐ |
+| X14 | **Registry > Activity**; and Swagger `GET /v1/admin/reviewers` with a provider or reviewer token | A `reviewer_added` row (no password). The API call gives 403 | ☐ |
+| X15 | Run X7-X14 last or reset afterwards | The extra reviewer shifts the workload and "Assign to" lists used by other sections | ☐ |
 
 ---
 
@@ -380,7 +394,7 @@ Get a token: `cd backend && .venv/bin/python -m scripts.mint_token admin1` (list
 | I2 | A FACILITY-1 token on `/v1/admin/cases`, a reviewer token on `/v1/provider/cases` | 403 each: roles map to portals | ☐ |
 | I3 | A FACILITY-2 token on a FACILITY-1 case id (`GET /v1/provider/cases/{id}`) | **404** (out of scope looks like "not found") | ☐ |
 | I4 | A malformed body | 422 with the standard error envelope: `code`, `message`, `tracking_id`, `details[]` | ☐ |
-| I5 | `POST /v1/auth/login` with a wrong password | 401 `INVALID_CREDENTIALS` (the same body for a wrong user, password, portal or facility). For the locked `admin2` (S14) even the right password gives 429 `ACCOUNT_LOCKED` | ☐ |
+| I5 | `POST /v1/auth/login` with a wrong password | 401 `INVALID_CREDENTIALS` (the same body for a wrong user or email, password, portal or facility; the `username` field takes either). For the locked `admin2` (S14) even the right password gives 429 `ACCOUNT_LOCKED` | ☐ |
 | I6 | `POST /v1/auth/logout`, then reuse the same token | 401: sign-out revokes the token on the server | ☐ |
 | I7 | `GET /health` | `{"status": "ok"}` | ☐ |
 
@@ -390,7 +404,7 @@ Get a token: `cd backend && .venv/bin/python -m scripts.mint_token admin1` (list
 
 | # | Run | You should see | ✔ |
 |---|---|---|---|
-| T1 | `make test` | **409 passed** (each run builds its own throwaway databases) | ☐ |
+| T1 | `make test` | **430 passed** (each run builds its own throwaway databases) | ☐ |
 | T2 | `make lint` | ruff, ESLint, Prettier and the TypeScript check all clean | ☐ |
 | T3 | `make reset` | A clean database with the demo dataset and **zero cases**; the next case you create is **PA-1000** | ☐ |
 | T4 | `make er-diagram` | `docs/ER_DIAGRAM.md` regenerated from the live schema | ☐ |

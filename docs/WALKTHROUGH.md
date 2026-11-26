@@ -16,7 +16,7 @@ backend and the database, and confirm that every feature works. Every section ha
 - [2. Test data cheat sheet](#2-test-data-cheat-sheet): who to sign in as, facilities, physicians, members, codes, and the four cases the scenarios create
 - [3. Provider portal](#3-provider-portal): the 4-step wizard and the cases list
 - [4. Reviewer portal](#4-reviewer-portal): queue, my cases, all cases (read-only), claim, affirm / non-affirm / dismiss
-- [5. Admin portal](#5-admin-portal): workload, assign, send letters, audit trail, faxes, support
+- [5. Admin portal](#5-admin-portal): workload, assign, send letters, audit trail, faxes, support, adding reviewers
 - [6. Members (inside the admin portal)](#6-members-inside-the-admin-portal)
 - [7. Letters, tracking IDs and fax](#7-letters-tracking-ids-and-fax)
 - [8. Cross-cutting behaviour](#8-cross-cutting-behaviour-and-how-to-demo-it)
@@ -52,33 +52,33 @@ make reset    # drops the database, migrates, loads the demo dataset (zero cases
 make run
 ```
 
-**Signing in.** Every portal needs a **username and password**. The home screen has three cards:
+**Signing in.** Every portal needs a **username or email address, and a password**. The box is labelled *Username or email*. The home screen has three cards:
 
 * **Provider portal** first asks **which facility you are working for**, then asks for that facility's username and password. A **Request a new facility** card lets anyone ask to join (an admin must approve it, section 5.8; the applicant chooses their own username and password in the request).
-* **Reviewer portal** asks for a reviewer's username and password.
-* **Admin portal** asks for the admin's username and password.
+* **Reviewer portal** asks for a reviewer's username or email and password.
+* **Admin portal** asks for the admin's username or email and password.
 
-Each account works **only in its own portal**: a provider's correct password does not open the admin or reviewer portal (and a facility's account does not open another facility). Wrong username, wrong password, wrong portal and wrong facility all give the same message, and **five wrong passwords lock the account for 15 minutes**.
+Each account works **only in its own portal**: a provider's correct password does not open the admin or reviewer portal (and a facility's account does not open another facility). Wrong username or email, wrong password, wrong portal and wrong facility all give the same message, *Incorrect username, email or password.*, and **five wrong passwords lock the account for 15 minutes**, counted together whether the username or the email was typed. The email is not case sensitive; a username can never contain `@`, so the two cannot be confused. The password is the same either way.
 
 The session is kept in the browser's `localStorage`, so reloading keeps you signed in. **Sign out** (top right) removes it **and revokes it on the server** (every token issued for that account stops working), so the Back button, a copied token or an old tab cannot sign you in again.
 While signed in there is no way to switch accounts: the browser's Back button stays inside your portal, and you must sign out first. There is no member portal; admins see all member details (section 6).
 
 **Demo accounts** (every seeded account has the password `oXbRiDgEhEaLtH@26`; on a local install the sign-in page also lists them and fills them in for you):
 
-| Portal | Username | Person |
-|---|---|---|
-| Admin | `admin1` · `admin2` | ADMIN-1 · ADMIN-2 (both see the same data) |
-| Reviewer | `reviewer1` · `reviewer2` · `reviewer3` | REVIEWER-1 · REVIEWER-2 · REVIEWER-3 (three reviewers, none linked to any patient, physician or facility) |
-| Provider: FACILITY-1 | `facility1.frontdesk` · `facility1.billing` | FACILITY-1 front desk · FACILITY-1 billing |
-| Provider: FACILITY-2 | `facility2.frontdesk` | FACILITY-2 front desk |
+| Portal | Username | Email | Person |
+|---|---|---|---|
+| Admin | `admin1` · `admin2` | `admin1@demo.com` · `admin2@demo.com` | ADMIN-1 · ADMIN-2 (both see the same data) |
+| Reviewer | `reviewer1` · `reviewer2` · `reviewer3` | `reviewer1@demo.com` · `reviewer2@demo.com` · `reviewer3@demo.com` | REVIEWER-1 · REVIEWER-2 · REVIEWER-3 (three reviewers, none linked to any patient, physician or facility) |
+| Provider: FACILITY-1 | `facility1.frontdesk` · `facility1.billing` | `facility1.frontdesk@demo.com` · `facility1.billing@demo.com` | FACILITY-1 front desk · FACILITY-1 billing |
+| Provider: FACILITY-2 | `facility2.frontdesk` | `facility2.frontdesk@demo.com` | FACILITY-2 front desk |
 
-Wherever this guide says **"Sign in as X"**, that means: *Sign out → pick the portal (→ the facility) → enter X's username and the password.*
+Wherever this guide says **"Sign in as X"**, that means: *Sign out → pick the portal (→ the facility) → enter X's username (or email) and the password.*
 
 *Sign-in tests (any browser):*
 
 | # | Try this | Expected |
 |---|---|---|
-| S1 | **Admin portal** → username `admin1`, a wrong password | *Incorrect username or password.* Nothing is stored (DevTools → Application → Local Storage shows no `pa.session`). |
+| S1 | **Admin portal** → username `admin1`, a wrong password | *Incorrect username, email or password.* Nothing is stored (DevTools → Application → Local Storage shows no `pa.session`). |
 | S2 | **Admin portal** → `facility1.frontdesk` / `oXbRiDgEhEaLtH@26`; then `reviewer1` | The same message each time: provider and reviewer accounts cannot enter the admin portal even with the right password. |
 | S3 | **Admin portal** → `admin1` / `oXbRiDgEhEaLtH@26` | You are in *Operations*. Local Storage now has `pa.session`. Reload: still signed in. The top bar has your name (ADMIN-1) and **Sign out** only (no account switcher). |
 | S4 | Press the browser **Back** button while signed in | You stay in the admin portal; you cannot reach a login or portal picker to switch accounts. |
@@ -86,6 +86,10 @@ Wherever this guide says **"Sign in as X"**, that means: *Sign out → pick the 
 | S6 | Before signing out, copy the value of `pa.session`; after signing out run `fetch('/api/v1/admin/cases',{headers:{authorization:'Bearer <value>'}})` in the console | **401**: the server revoked it. Pasting the old value back into Local Storage and reloading removes it again. |
 | S7 | **Provider portal** → *FACILITY-1* → username `facility2.frontdesk` | Refused. With `facility1.frontdesk` you enter FACILITY-1 and see only FACILITY-1. Back does not offer another facility. |
 | S8 | **Reviewer portal** → `reviewer1` → Back → **Sign out** → `reviewer2` | Back keeps you as REVIEWER-1; only after Sign out can REVIEWER-2 sign in. Five wrong passwords for any account (e.g. `admin2`) show *Too many failed attempts*; run this last, then `make reset` to undo. |
+| S9 | **Admin portal** → `admin1@demo.com` / `oXbRiDgEhEaLtH@26`; then Sign out and repeat on the **Reviewer portal** with `reviewer1@demo.com` and on the **Provider portal** → *FACILITY-1* with `facility1.frontdesk@demo.com` | Each signs in exactly as with the username, with the same password and the same name in the top bar. |
+| S10 | **Admin portal** → `ADMIN1@Demo.COM` (different letter case) | Signs in: the email is not case sensitive. (A username is still typed in its own lower case.) |
+| S11 | **Reviewer portal** → `reviewer1@demo.com`, a wrong password | *Incorrect username, email or password.*, the same message as for a wrong username. |
+| S12 | Mixed lock: **Reviewer portal**, three wrong passwords with `reviewer3`, then two with `reviewer3@demo.com`, then the right password with either | The 5th failure shows *Too many failed attempts*: failures count together. Even the right password is refused for 15 minutes with either form. Run this last, then `make reset`. |
 
 **About dates.** Seeded dates are relative to the day you seed. Examples in this guide use **today = 2026-11-25**. Adjust accordingly.
 The wizard's default date of service is today (in the facility's time zone).
@@ -923,7 +927,7 @@ reason code and text; `decided_by` must be the assigned reviewer; a decided case
 
 ## 5. Admin portal
 
-Sign in as **ADMIN-1**. The page header says *Operations*. Six tabs:
+Sign in as **ADMIN-1**. The page header says *Operations*. Seven tabs:
 
 | Tab | What is in it |
 |---|---|
@@ -932,6 +936,7 @@ Sign in as **ADMIN-1**. The page header says *Operations*. Six tabs:
 | **Letters & faxes** | Cases whose letters await your approval, plus the fax delivery table |
 | **Registry** | Sub-tabs: Facility requests · Physician approvals · Facilities · Physicians · Needs verification · Activity (section 5.8) |
 | **Members** | Every member who has a case, across every facility, with coverage, who approved them and their cases (section 6). A member with no case is not shown. |
+| **Reviewers** | Every reviewer with name, username, email, open cases and Active / Inactive, plus an **Add a reviewer** form (section 5.9) |
 | **Support** | Find a submission by tracking id; recent rejections; failed eligibility checks |
 
 ```mermaid
@@ -948,6 +953,7 @@ flowchart TD
   S --> LF["Letters & faxes tab:<br/>awaiting approval list + fax deliveries"]
   S --> RG["Registry tab: facility requests, physician approvals,<br/>facilities, physicians, needs verification, activity"]
   S --> MB["Members tab: members with a case, coverage, cases"]
+  S --> RV["Reviewers tab: reviewer table +<br/>Add a reviewer form"]
   S --> SUP["Support tab: find by tracking id, rejections,<br/>failed eligibility checks"]
 ```
 
@@ -1144,6 +1150,26 @@ Admin cannot approve before the facility has (the server answers `INVALID_APPROV
 | A10.3 | Submit the same NPI twice, or an existing facility's NPI (`1000000012`) | *A provider or an open request with this NPI already exists…* (deliberately vague: the form is public). A bad NPI or no Medicare ID is refused with messages under the fields. |
 | A10.4 | **Facilities** → click **FACILITY-1** (before adding anyone to it) | A detail card: 3 physicians (PHYSICIAN-1A *Part A and Part B*, 1B *Part A*, 1C *Awaiting verification*) and no members yet (a member shows here only once they have a case at this facility). Click **FACILITY-2** instead: only its people. Admin is the only role that can read this (facility staff get **403** from `GET /v1/admin/facilities/{id}`). |
 
+### 5.9 The Reviewers tab: adding reviewers
+
+The **Reviewers** tab sits between **Members** and **Support**. It shows a table of every reviewer (**Name**, **Username**, **Email**, **Open cases**, **Active / Inactive**) and an **Add a reviewer** form with **Name**, **Username**, **Email (optional)** and **Password**. The username is 3-30 characters: lower-case letters, digits, dot, dash or underscore. The password needs 8 or more characters with at least one letter and one digit. **Deactivating a reviewer is not built yet.**
+
+**Backend:** `GET /v1/admin/reviewers` and `POST /v1/admin/reviewers` (201), admin only (403 for providers and reviewers). A username already used gives 409 `USERNAME_UNAVAILABLE`, an email already used gives 409 `EMAIL_UNAVAILABLE`, bad fields give 422 with a message per field. The addition is written to the registry log as `reviewer_added` (the password is never logged).
+
+| # | Try this | Expected |
+|---|---|---|
+| A11.1 | **Admin → Reviewers** | A table with REVIEWER-1, REVIEWER-2 and REVIEWER-3: usernames `reviewer1`..`reviewer3`, emails `reviewer1@demo.com`..`reviewer3@demo.com`, open cases, **Active**. |
+| A11.2 | **Add a reviewer**: Name `REVIEWER-4`, Username `reviewer4`, Email `reviewer4@demo.com`, Password `Passw0rd1` → submit | A success toast; REVIEWER-4 appears in the table with 0 open cases and **Active**. The form is cleared. |
+| A11.3 | Add another with the same username `reviewer4` and a different email | Refused under the Username field: the username is already used (409 `USERNAME_UNAVAILABLE`). Nothing is created. |
+| A11.4 | Add another with a new username `reviewer5` and the email `Reviewer4@Demo.com` | Refused under the Email field (409 `EMAIL_UNAVAILABLE`): the check ignores letter case. |
+| A11.5 | Add one with the password `password` (no digit), then `abc1` (too short) | Refused with a message under the Password field (422). A username like `Bad Name` or `ab` is also refused under the Username field. |
+| A11.6 | Sign out. **Reviewer portal** → `reviewer4@demo.com` / `Passw0rd1` (then again with `reviewer4`) | Signs in as REVIEWER-4 straight away with either form; the Queue is empty or shows the unassigned cases. |
+| A11.7 | As `admin1` open a case's detail and look at the **Assign to** list; assign a case to REVIEWER-4 with a reason | REVIEWER-4 is in the list. After assigning, **Overview → Reviewer workload** shows REVIEWER-4 with **1** open case, and so does the Reviewers tab. |
+| A11.8 | **Registry → Activity** | A `reviewer_added` row for `reviewer4` with who added it and when; no password anywhere. |
+| A11.9 | A provider or reviewer token on `GET /v1/admin/reviewers` in Swagger | 403. |
+
+Run these last (or `make reset` afterwards): the extra reviewer changes the workload and "Assign to" lists used by other sections.
+
 ---
 
 ## 6. Members (inside the admin portal)
@@ -1255,6 +1281,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **S1-S3** Credentials required; wrong portal refused; session stored
 - [ ] **S4-S6** Back cannot switch accounts; sign-out clears and revokes
 - [ ] **S7-S8** Facility isolation at sign-in; reviewer accounts; lockout
+- [ ] **S9-S12** Sign in with the email on every portal; email letter case ignored; wrong password with the email; lock counted across username and email
 - [ ] **P0.1-P0.3** Facility picker; only that facility is visible; no switching, only Sign out
 - [ ] **P0.4-P0.5** Request a new facility: nothing exists until the admin approves
 - [ ] **P1.1** Happy path: Part B case with PHYSICIAN-1A
@@ -1336,6 +1363,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **A9.11-A9.12** Registry activity log; append-only
 - [ ] **A10.1-A10.3** Facility requests: approve (creates facility + login), reject, duplicates
 - [ ] **A10.4** Facility detail: all its physicians and members (admin only)
+- [ ] **A11.1-A11.8** Reviewers tab: list, add a reviewer, duplicate username / email refused, weak password refused, new reviewer signs in with the email, is assigned a case, shows in the workload card, registry log
 
 ### Members (admin)
 - [ ] **M1-M5** Members with a case only: coverage, approvers and cases; none shown before a case exists
@@ -1353,7 +1381,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 
 | Table | Kind | Purpose | Written by (when) |
 |---|---|---|---|
-| `users` | identity | Everyone who can sign in (role: member / provider_office / reviewer / admin) | seed |
+| `users` | identity | Everyone who can sign in (role: member / provider_office / reviewer / admin). New column `email` (optional, stored lower case, unique, shape-checked; migration 0016) | seed; admin Reviewers tab |
 | `facilities` | dimension | Provider organisation: name, NPI, type, state, **time zone** | seed |
 | `office_staff` | link | Which facility a provider user belongs to | seed |
 | `physicians` | dimension | Name, NPI, specialty, state, **fax number** | seed |
@@ -1378,7 +1406,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 | `audit_events` | audit | Append-only history: created / claimed / assigned / reassigned / decided / letters_released | every state change |
 | `facility_physicians` (approval columns) | dimension link | `approval_status` (`awaiting_facility`, `awaiting_admin`, `approved`, `rejected`), who requested, who approved at the facility, who decided, when, rejection reason. Only `approved` links may be used on a case (DB-enforced) | physician requests |
 | `facility_patients` (approval columns) | dimension link | `approved_by_kind` (`facility` / `physician`), `approved_by_physician_id` (must be a physician of the same facility), `approved_by_user_id`, `approved_at` | member adds |
-| `users` (sign-in columns) | identity | `username` (unique), `password_hash` (scrypt, never returned by any endpoint), `failed_logins`, `locked_until`, `token_version` (sign-out increments it) | sign-in / sign-out |
+| `users` (sign-in columns) | identity | `username` (unique), `email` (unique, lower case, optional), `password_hash` (scrypt, never returned by any endpoint), `failed_logins`, `locked_until`, `token_version` (sign-out increments it) | sign-in / sign-out |
 | `facility_requests` | request | A public request to join: name, NPI, type, state, time zone, first staff name, submitted Part A/B details (`jsonb`), `status` (`awaiting_admin`, `approved`, `rejected`), who decided, reason, and the `facility_id` created on approval. One open request per NPI | public form |
 | `registry_events` | audit | Append-only record of registry changes: facility registered, physician / member added or linked, enrollment or coverage recorded (who, when, which facility; no patient names) | registry changes |
 | `submission_attempts` | support | Every create attempt (accepted or rejected) keyed by tracking id; no clinical note | create |
@@ -1421,11 +1449,12 @@ Every route requires one named permission; anything else returns 403.
 | | `GET /v1/admin/cases/{id}/letters/{provider\|member}/download` | Either letter as PDF |
 | | `GET /v1/admin/deliveries` · `POST /v1/admin/deliveries/dispatch` | Fax status; send now |
 | | `GET /v1/admin/submission-attempts` · `/eligibility-checks` · `/reviewers/workload` | Support + workload |
+| Admin (reviewers) | `GET /v1/admin/reviewers` · `POST /v1/admin/reviewers` (201) | List reviewers (name, username, email, open cases, active); add one. Admin only (403 otherwise). A used username or email gives 409 `USERNAME_UNAVAILABLE` / `EMAIL_UNAVAILABLE`; bad fields give 422 |
 | Provider (registry) | `GET/POST /v1/provider/members` · `GET/POST /v1/provider/physicians` · `POST /v1/provider/physicians/{id}/approve` | Your facility's people. A physician request carries Part A/B details and needs facility then admin approval; a member carries coverage and an approver (facility or physician) |
 | Admin (registry) | `GET /v1/admin/facility-requests` · `POST .../facility-requests/{id}/approve\|reject` · `GET /v1/admin/facilities/{id}` · `GET /v1/admin/members/{id}` · `GET /v1/admin/physician-approvals` · `POST .../facilities/{fid}/physicians/{pid}/approve\|reject` · `GET/POST /v1/admin/facilities` · `POST .../facilities/{id}/physicians` (+ `/link`) · `POST .../facilities/{id}/members` · `POST /v1/admin/enrollments` · `POST .../members/{id}/coverages` · `GET /v1/admin/verification-queue` · `GET /v1/admin/registry-events` · `GET /v1/admin/physicians` · `GET /v1/admin/members` | Register providers; add / link people anywhere; record enrollment and coverage; the verification queue and audit |
 | Member | `GET /v1/member/cases` · `/cases/{id}` · `/cases/{id}/letter/download` | Own cases and letter |
 | Shared | `GET /v1/documents/{id}/content` | PDF (only if you may see its case) |
-| Sign in | `POST /v1/auth/login` (username, password, portal, facility) · `GET /v1/auth/me` · `POST /v1/auth/logout` | Real sign-in; logout revokes every token of that account |
+| Sign in | `POST /v1/auth/login` (username, password, portal, facility) · `GET /v1/auth/me` · `POST /v1/auth/logout` | Real sign-in. The `username` field accepts the username **or** the email address (email not case sensitive). `me` returns the user's `email`. Logout revokes every token of that account |
 | Public | `POST /v1/public/facility-requests` · `GET /v1/public/facilities` | Ask to join as a facility (creates a request only); the facility picker (names only) |
 | Dev only | `GET /dev/demo-accounts` | Local installs: lists the demo usernames and shared password. It cannot mint a token |
 
@@ -1435,7 +1464,7 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 
 ## 12. Automated tests, reset and troubleshooting
 
-`make test` runs **409 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
+`make test` runs **430 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -1452,9 +1481,10 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 | `test_resubmission.py` | 12 | Challenging a non-affirm by its UTN: day-after date of service (also in the past), 15-day UTN window, one challenge per UTN, chain through the resubmission's own UTN, same physician and member, unknown / unsent / affirmed / foreign UTNs all "not found", the lookup endpoint |
 | `test_case_details.py` | 17 | Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release) |
 | `test_auth.py` | 22 | Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password |
+| `test_login_and_reviewers.py` | 19 | Sign-in by username or email (email case-insensitive, same password, one failure message, lock counted across both), `email` on the session user, admin list and add reviewers (409 duplicates, 422 weak fields, 403 for other roles), the new reviewer signs in and is assignable, the `reviewer_added` log row |
 | `test_registry.py` | 58 | A facility request that creates nothing until an admin approves (public endpoint, validation, duplicates, reject), admin drill-downs, facilities never seeing each other, physician request → facility approval → admin approval (and rejection with reason, no jumping the queue, only your own facility), member approved by facility or a physician with no admin, validation, duplicates without leaks, verification queue, a brand-new provider + physician + member completing the whole wizard, DB guards, append-only audit |
 | `test_concurrency.py` | 4 | Real simultaneous requests: one claim wins; one decision wins; **two submissions for the same patient + CPT cannot both succeed** |
-| `test_contract.py` | 64 | Every route has a permission; error catalogue matches the code; OpenAPI shape |
+| `test_contract.py` | 66 | Every route has a permission; error catalogue matches the code; OpenAPI shape |
 | `test_demo_dataset.py` | 25 | The default `make seed` cast really behaves as the README and walkthrough say: each demo person exercises one rule, through the real API |
 | `test_member_coverage.py` | 4 | Facility staff add coverage to their own members: overlap refused, other facilities 404, wrong roles 403, registry log |
 | `test_member_visibility.py` | 5 | Admins see a member only once a case exists: lists, detail, facility pages, support lookup, registry log |
@@ -1463,7 +1493,7 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 
 | Symptom | Fix |
 |---|---|
-| Sign-in says *Incorrect username or password* for a demo account | Database not seeded (`make seed`), or the account is locked after 5 failures (wait 15 minutes or re-seed). The password is `oXbRiDgEhEaLtH@26` |
+| Sign-in says *Incorrect username, email or password.* for a demo account | Database not seeded (`make seed`), or the account is locked after 5 failures (wait 15 minutes or re-seed). The password is `oXbRiDgEhEaLtH@26` |
 | UI is stuck on the sign-in or portal screens | API not running on :8100 → `make run`; clear `pa.session` from Local Storage |
 | `make seed` fails with duplicate key | Seed only runs on an empty database → `make reset` |
 | Fax stays *queued* | Click **Send pending faxes now**, or `make dispatch` |
@@ -1499,6 +1529,7 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 | **Facility request** | A public ask to join as a facility. Creates nothing until an admin approves; approval creates the facility, its first login and its enrollments |
 | **Physician approval chain** | A physician added by staff must be approved by the facility, then by admin; only then are their Medicare details approved and can they be the rendering physician |
 | **Member approval** | A member added by staff is approved by the facility or one of its physicians; no admin step |
+| **Reviewer (added by an admin)** | A login with the reviewer role. Admins create them in the Reviewers tab; they sign in with the username or the email address and the new reviewer can be assigned cases at once. Deactivating is not built |
 | **Held / released letters** | Generated but invisible vs approved by an admin and delivered |
 | **Outbox** | A database row recording "this must be sent", processed later, so nothing is lost |
 | **Idempotency key** | A client-chosen id that makes a retried request safe |
