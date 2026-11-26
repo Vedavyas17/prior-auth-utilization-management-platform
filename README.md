@@ -152,3 +152,29 @@ limiting, break-glass access. `case_name` contains the patient's name by design 
 **Not built / next:** a real fax provider and delivery receipts (the sender is simulated), email/SMS, real eligibility sources (we query our own
 tables), CPT/ICD code sets beyond the seeded list, cancel/withdraw, cursor pagination, deployment IaC. The wishlist item "open
 cases per reviewer" **is** built.
+
+## How I used AI
+
+I used Claude Code to write some of the code: parts of the FastAPI backend, the Postgres migrations, the React screens, the tests and the docs. I wrote some of the backend myself.
+
+I started by giving it the architecture and the tech stack I wanted: layers with a router per portal, services, plain domain rules, a Postgres schema with `case_metadata` at the centre, and FastAPI, SQLAlchemy, Alembic and React. Claude Code built on that input. I decided the rules, tested every change by hand in the browser and the database, and sent back what was wrong.
+
+### What I asked it to do
+
+- Build on my architecture and tech stack, and put the important rules in the database too (CHECKs, triggers, append-only audit and letter tables), so a script can't skip them.
+- Write tests that build a fresh database from the migrations (409 now), and keep the docs and the diagram in step with the code.
+
+### Where it was wrong, and what I changed
+
+- **Fake member numbers** like `MEMBER1A`. I changed the seed data and the "Test ID" button to real MBI format. Staff type what is on the Medicare card, so the format matters.
+- **Admins saw every member a facility added.** Admins now see a member only once a case exists, in every list, the registry log and the support lookup. The plan shouldn't see patient data before a request exists.
+- **A rule copied from the brief:** "a reviewer never reviews a patient they treat". In my model, reviewers have no link to patients, so I removed it with its table (migration 0012). Any reviewer can read a case, but only the assigned one can decide it (403 for the rest), and admins can reassign. Each case has one accountable decider.
+- **The duplicate rule used the wrong date.** It now blocks a new initial case for 15 days from the creation day of an affirmed or non-affirmed case. I also added Resubmission: a non-affirm is challenged with its UTN, within 15 days, once per UTN (a unique index enforces it).
+- **Unreadable data.** `case_metadata` held only IDs. It now stores NPIs, MBI and names too, filled by a trigger and immutable, plus a `case_overview` view. Auditors can read a case without joins.
+- **Smaller fixes:** standard review is due in 3 days (it had 7), a UTC date bug made new coverage start "tomorrow", and the timeline missed earlier reassignments.
+- **The architecture diagram** didn't show resubmission until I pointed it out. I now update docs in the same change as the code.
+
+### What I missed myself
+
+- I accepted the reviewer rule from the brief until it blocked a normal assignment.
+- The 15-day rule and resubmission weren't in my first requirements. They came from testing.
