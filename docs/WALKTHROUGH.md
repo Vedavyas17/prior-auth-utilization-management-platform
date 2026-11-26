@@ -286,18 +286,18 @@ Which combinations work (try them in the wizard; section 3.1 has the exact expec
 
 ### 2.4 Members (patients)
 
-In the app a member appears as **MEMBER 1A** (first name MEMBER, last name 1A); you type the member number without a space (`MEMBER1A`). Coverage dates are relative to the day you seed; the dates below assume you seeded today (2026-11-25).
+In the app a member appears as **MEMBER 1A** (first name MEMBER, last name 1A); you type the member's MBI (11 characters, no spaces) (`1C34A56EH78`). Coverage dates are relative to the day you seed; the dates below assume you seeded today (2026-11-25).
 
-| Member number | Name | Date of birth | Coverage | Linked to | Demonstrates |
+| MBI | Name | Date of birth | Coverage | Linked to | Demonstrates |
 |---|---|---|---|---|---|
-| `MEMBER1A` | MEMBER 1A | 1948-03-14 | open-ended (started 2 years ago) | FACILITY-1 | Happy path; **REVIEWER-2 treats this patient** |
-| `MEMBER1B` | MEMBER 1B | 1951-09-02 | ends **2027-01-25** (two months out) | FACILITY-1 | Coverage end date (inclusive) |
-| `MEMBER1C` | MEMBER 1C | 1944-11-30 | none | FACILITY-1 | Never covered |
-| `MEMBER2A` | MEMBER 2A | 1953-04-17 | open-ended | FACILITY-2 | Happy path; **REVIEWER-3 treats this patient** |
-| `MEMBER2B` | MEMBER 2B | 1957-06-21 | ended **2026-08-25** (three months ago) | FACILITY-2 | Coverage expired |
-| `MEMBER2C` | MEMBER 2C | 1949-01-08 | starts **2027-03-25** (four months out) | FACILITY-2 | Coverage not started yet |
+| `1C34A56EH78` | MEMBER 1A | 1948-03-14 | open-ended (started 2 years ago) | FACILITY-1 | Happy path; **REVIEWER-2 treats this patient** |
+| `2K45M67NP89` | MEMBER 1B | 1951-09-02 | ends **2027-01-25** (two months out) | FACILITY-1 | Coverage end date (inclusive) |
+| `3T56V78WX90` | MEMBER 1C | 1944-11-30 | none | FACILITY-1 | Never covered |
+| `4F67G89HJ01` | MEMBER 2A | 1953-04-17 | open-ended | FACILITY-2 | Happy path; **REVIEWER-3 treats this patient** |
+| `5Y78A90CD12` | MEMBER 2B | 1957-06-21 | ended **2026-08-25** (three months ago) | FACILITY-2 | Coverage expired |
+| `6N89P01QR23` | MEMBER 2C | 1949-01-08 | starts **2027-03-25** (four months out) | FACILITY-2 | Coverage not started yet |
 
-Each member is linked to exactly one facility, so FACILITY-1 cannot see MEMBER2A ... MEMBER2C and FACILITY-2 cannot see MEMBER1A ... MEMBER1C.
+Each member is linked to exactly one facility, so FACILITY-1 cannot see 4F67G89HJ01 ... 6N89P01QR23 and FACILITY-2 cannot see 1C34A56EH78 ... 3T56V78WX90.
 
 ### 2.5 Procedure codes and the diagnoses accepted for each
 
@@ -495,9 +495,9 @@ docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -c \
 
 ### 3.2 Step 2: member eligibility
 
-**You see:** *Member number, First name, Last name, Date of birth*, a hint with demo members, button **Check member**. The date of service is the one from step 1.
+**You see:** *MBI, First name, Last name, Date of birth*, a hint with demo members, button **Check member**. The date of service is the one from step 1.
 
-**You do:** `MEMBER1A`, MEMBER, 1A, 1948-03-14 → **Check member**.
+**You do:** `1C34A56EH78`, MEMBER, 1A, 1948-03-14 → **Check member**.
 
 **Backend** (`POST /v1/provider/eligibility/member`): find the member by number **among patients linked to your facility**; require first name, last name and
 date of birth to match; then look for a coverage period containing the date of service (start and end both inclusive).
@@ -507,15 +507,15 @@ deliberately not saved** in `request` (less PHI at rest).
 
 | # | Try this | Expected |
 |---|---|---|
-| P2.1 | MEMBER 1A's details (above) | Green **Eligible**: *MEMBER 1A · MEMBER1A · DOB 1948-03-14*; the plan name, *active*, and the coverage dates (started two years ago, no end date). |
+| P2.1 | MEMBER 1A's details (above) | Green **Eligible**: *MEMBER 1A · 1C34A56EH78 · DOB 1948-03-14*; the plan name, *active*, and the coverage dates (started two years ago, no end date). |
 | P2.2 | Same but DOB 1948-03-15 | Red: *No member matching this member number, name and date of birth is linked to your facility.* |
 | P2.3 | Number `DOES-NOT-EXIST` | **Same message** as P2.2 (nobody can probe which numbers exist). |
-| P2.4 | `MEMBER2A`, MEMBER, 2A, 1953-04-17 (FACILITY-2's patient, with the right details) | **Same message** (not your patient). |
-| P2.5 | `MEMBER1C`, MEMBER, 1C, 1944-11-30 | *The member has no active coverage on …* (none on file). |
-| P2.6 | Sign in as **FACILITY-2 front desk**, `MEMBER2B`, MEMBER, 2B, 1957-06-21 | *The member has no active coverage on …* (his coverage ended three months ago). `MEMBER2A`, 1953-04-17 is Eligible. |
-| P2.7 | As FACILITY-1: go **Back**, set the date of service to MEMBER-1B's coverage end date (2027-01-25 if you seeded today; the dates are shown after a check), re-check step 1; then `MEMBER1B`, MEMBER, 1B, 1951-09-02 | **Eligible**: the coverage end date is inclusive. |
+| P2.4 | `4F67G89HJ01`, MEMBER, 2A, 1953-04-17 (FACILITY-2's patient, with the right details) | **Same message** (not your patient). |
+| P2.5 | `3T56V78WX90`, MEMBER, 1C, 1944-11-30 | *The member has no active coverage on …* (none on file). |
+| P2.6 | Sign in as **FACILITY-2 front desk**, `5Y78A90CD12`, MEMBER, 2B, 1957-06-21 | *The member has no active coverage on …* (his coverage ended three months ago). `4F67G89HJ01`, 1953-04-17 is Eligible. |
+| P2.7 | As FACILITY-1: go **Back**, set the date of service to MEMBER-1B's coverage end date (2027-01-25 if you seeded today; the dates are shown after a check), re-check step 1; then `2K45M67NP89`, MEMBER, 1B, 1951-09-02 | **Eligible**: the coverage end date is inclusive. |
 | P2.8 | Same, but the day after (2027-01-26) | **Not eligible**: no coverage on that date. |
-| P2.9 | FACILITY-2, `MEMBER2C`, MEMBER, 2C, 1949-01-08, default date | No active coverage (starts 2027-03-25). With a date of service after the start (e.g. **2027-04-01**) → eligible. |
+| P2.9 | FACILITY-2, `6N89P01QR23`, MEMBER, 2C, 1949-01-08, default date | No active coverage (starts 2027-03-25). With a date of service after the start (e.g. **2027-04-01**) → eligible. |
 | P2.10 | Re-run step 1 after a good step 2 | The step-2 result is cleared; you must re-check the member (the two checks must share one date of service). |
 | P2.11 | After a green member result, change the first name, date of birth or any member field | Yellow *You changed the details after the last check*; **Next disabled** until you click **Check member** again. |
 
@@ -696,7 +696,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 | P5.7 | Sign in as **FACILITY-2 front desk**: MEMBER 2A, PHYSICIAN-2A, primary `64483`, with PA-1001 decided (non-affirm) but its letters still **held** | Blocked by **PA-1001**: the message says *status ready for review*, **not** non-affirm (the outcome is not leaked before the admin sends the letters). |
 | P5.8 | FACILITY-1: **MEMBER 1B**, PHYSICIAN-1A, primary `64483` | Not blocked by PA-1000: a different member. |
 | P5.9 | FACILITY-1: MEMBER 1A, **PHYSICIAN-1B**, part A, hospital outpatient, primary `64483` | Not blocked: the physician is part of the combination. |
-| P5.10 | Admin → Members → add `MEMBER1A` (MEMBER, 1A, 1948-03-14) to **FACILITY-2** (links the existing patient). Then FACILITY-2 creates a `64483` case for MEMBER 1A with PHYSICIAN-2A | Not blocked: FACILITY-1's case for the same patient does not block another facility. |
+| P5.10 | Admin → Members → add `1C34A56EH78` (MEMBER, 1A, 1948-03-14) to **FACILITY-2** (links the existing patient). Then FACILITY-2 creates a `64483` case for MEMBER 1A with PHYSICIAN-2A | Not blocked: FACILITY-1's case for the same patient does not block another facility. |
 | P5.11 | After PA-1002 is **dismissed**: FACILITY-1, PHYSICIAN-1B (part A), MEMBER 1B, primary `22514`, any date | **Not blocked**: a dismissal never blocks. The new case is a **Resubmission**; its Case card says *resubmission of PA-1002*. |
 | P5.12 | In Swagger call `POST /v1/provider/cases/precheck` with the two check ids and `procedure_codes` | `{"ok": false, "problems": [...]}` listing the same conflicts; nothing is created or used up. |
 | P5.13 | In Swagger, try to create the duplicate anyway (skip the UI) | 422 with the same `DUPLICATE_CASE_IN_REVIEW` / `DATE_COVERED_BY_EXISTING_CASE` error: the rule is enforced by the server, not just the UI. |
@@ -750,7 +750,7 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 | P6.5 | Back as **FACILITY-1 front desk** → New request → her NPI → **Check eligibility** | Physician **Eligible** (Part A and B). She is now in the chips and the dropdown. |
 | P6.6 | **Members** tab → **Test ID**, first name `Ingrid`, last name `Solberg`, date of birth `1955-02-11`. Plan and start date are pre-filled. **Approved by**: leave *The facility (me)*, or pick a physician. → **Add and approve member** | Toast *…approved by …*. The row shows **Coverage verified** and the **Approved by** name. No admin step. In New request step 2 she is **Eligible** straight away (use her number, name and date of birth). |
 | P6.7 | In **Approved by** open the list | *The facility (me)* plus your facility's **approved** physicians only. A physician who is still waiting for approval, or a physician of another facility, is not offered (and the server refuses them too, with a message under the field). |
-| P6.8 | Add another member with the **same member number** | Red message *That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.* Nothing about the other member is shown. Try `MEMBER2A` (another facility's patient) for the same message. |
+| P6.8 | Add another member with the **same member number** | Red message *That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.* Nothing about the other member is shown. Try `4F67G89HJ01` (another facility's patient) for the same message. |
 | P6.9 | Member number `ab`; first name `R2D2`; date of birth in the future; an end date before the start date | A red message **under the field** each time. |
 | P6.10 | Physician NPI `1234567890`, or an existing one such as `2000000218` (PHYSICIAN-2A, FACILITY-2's); or no Part ticked / no Medicare ID | `1234567890`: *not a valid NPI…*; `2000000218`: *A physician with this NPI is already registered. Ask the plan's operations team to add them to your facility.* (no name leaked); the button stays disabled until a Medicare ID is given for each ticked part. |
 | P6.11 | Sign in as **FACILITY-2 front desk** → Physicians / Members | FACILITY-2 never sees FACILITY-1's people or requests (own facility only). **FACILITY-1 billing** (same facility) does see them and may approve a request. |
@@ -1092,7 +1092,7 @@ Admin cannot approve before the facility has (the server answers `INVALID_APPROV
 | A9.7 | Register the same NPI again; an NPI like `1234567890` | `NPI_ALREADY_REGISTERED` (409) / *not a valid NPI*; messages appear under the field. |
 | A9.8 | **Physicians** → *Add a physician* to **FACILITY-2**, tick *Also record a verified Medicare enrollment* | The physician is approved at once (admin skips the approval chain) and shows **Part B** and `Practises at: FACILITY-2`. |
 | A9.9 | **Link an existing physician by NPI**: FACILITY-1 + `2000000218` (PHYSICIAN-2A) | Toast; PHYSICIAN-2A practises at FACILITY-2 **and** FACILITY-1; FACILITY-1 can now use them in step 1 (before: *is not part of FACILITY-1…*). |
-| A9.10 | **Members tab** → *Add a member*: `MEMBER1A`, MEMBER, 1A, `1948-03-14` to **FACILITY-2** | 200: linked, not duplicated. With date of birth `1948-03-15` it is refused: *exists but the name or date of birth does not match our record*. |
+| A9.10 | **Members tab** → *Add a member*: `1C34A56EH78`, MEMBER, 1A, `1948-03-14` to **FACILITY-2** | 200: linked, not duplicated. With date of birth `1948-03-15` it is refused: *exists but the name or date of birth does not match our record*. |
 | A9.11 | **Activity** | Newest first: *physician added*, *physician facility approved*, *physician approved* / *rejected*, *member added*, *facility registered*, *enrollment added*, *coverage added*, each with the actor and facility, no patient names. |
 | A9.12 | Try `UPDATE registry_events SET actor_role='x'` in psql | Fails: *registry_events is append-only*. |
 | A10.1 | After P0.4: **Registry → Facility requests** | The tab badge shows 1. A card *Maple Grove Orthopedics* with NPI, type, state, time zone, first login `Maple front desk` and a table with *Part B · FB900001*. Click **Approve facility** → toast *… Maple front desk can now sign in as "maple.frontdesk".* The card disappears and **Facilities** now lists it with **Part B**. |
@@ -1159,7 +1159,7 @@ Letter wording (generated text; the names below are the demo cast, the wording i
 ```
 Letter tracking ID: LTR-26XXXXXXXX
 To: REQUESTER-2A, FACILITY-2
-Re: Prior authorization case PA-1001 for MEMBER 2A (member MEMBER2A)
+Re: Prior authorization case PA-1001 for MEMBER 2A (member 4F67G89HJ01)
 Rendering physician: Dr. PHYSICIAN 2A    Date of service: <the date you chose>
 Your prior authorization request has been NON-AFFIRMED.
 Unique Tracking Number (UTN): UT26XXXXXXXXXX

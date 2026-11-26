@@ -132,9 +132,9 @@ def test_a_facility_cannot_see_the_other_facilitys_members(dclient, who):
     assert step2(dclient, who, "f1_frontdesk", "2a")["eligible"] is False  # MEMBER-2A belongs to FACILITY-2
     assert step2(dclient, who, "f2_frontdesk", "1a")["eligible"] is False
     mine = {m["member_number"] for m in dclient.get("/v1/provider/members", headers=who("f1_frontdesk")).json()}
-    assert mine == {"MEMBER1A", "MEMBER1B", "MEMBER1C"}
+    assert mine == {"1C34A56EH78", "2K45M67NP89", "3T56V78WX90"}
     theirs = {m["member_number"] for m in dclient.get("/v1/provider/members", headers=who("f2_frontdesk")).json()}
-    assert theirs == {"MEMBER2A", "MEMBER2B", "MEMBER2C"}
+    assert theirs == {"4F67G89HJ01", "5Y78A90CD12", "6N89P01QR23"}
 
 
 # ============================================================================ a whole case, start to finish

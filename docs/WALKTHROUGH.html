@@ -603,11 +603,11 @@ on the date of service, <strong>and the physician must be part of your facility<
 </tbody>
 </table>
 <h3 id="24-members-patients">2.4 Members (patients)</h3>
-<p>In the app a member appears as <strong>MEMBER 1A</strong> (first name MEMBER, last name 1A); you type the member number without a space (<code>MEMBER1A</code>). Coverage dates are relative to the day you seed; the dates below assume you seeded today (2026-11-25).</p>
+<p>In the app a member appears as <strong>MEMBER 1A</strong> (first name MEMBER, last name 1A); you type the member's MBI (11 characters, no spaces) (<code>1C34A56EH78</code>). Coverage dates are relative to the day you seed; the dates below assume you seeded today (2026-11-25).</p>
 <table>
 <thead>
 <tr>
-<th>Member number</th>
+<th>MBI</th>
 <th>Name</th>
 <th>Date of birth</th>
 <th>Coverage</th>
@@ -617,7 +617,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 </thead>
 <tbody>
 <tr>
-<td><code>MEMBER1A</code></td>
+<td><code>1C34A56EH78</code></td>
 <td>MEMBER 1A</td>
 <td>1948-03-14</td>
 <td>open-ended (started 2 years ago)</td>
@@ -625,7 +625,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Happy path; <strong>REVIEWER-2 treats this patient</strong></td>
 </tr>
 <tr>
-<td><code>MEMBER1B</code></td>
+<td><code>2K45M67NP89</code></td>
 <td>MEMBER 1B</td>
 <td>1951-09-02</td>
 <td>ends <strong>2027-01-25</strong> (two months out)</td>
@@ -633,7 +633,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Coverage end date (inclusive)</td>
 </tr>
 <tr>
-<td><code>MEMBER1C</code></td>
+<td><code>3T56V78WX90</code></td>
 <td>MEMBER 1C</td>
 <td>1944-11-30</td>
 <td>none</td>
@@ -641,7 +641,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Never covered</td>
 </tr>
 <tr>
-<td><code>MEMBER2A</code></td>
+<td><code>4F67G89HJ01</code></td>
 <td>MEMBER 2A</td>
 <td>1953-04-17</td>
 <td>open-ended</td>
@@ -649,7 +649,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Happy path; <strong>REVIEWER-3 treats this patient</strong></td>
 </tr>
 <tr>
-<td><code>MEMBER2B</code></td>
+<td><code>5Y78A90CD12</code></td>
 <td>MEMBER 2B</td>
 <td>1957-06-21</td>
 <td>ended <strong>2026-08-25</strong> (three months ago)</td>
@@ -657,7 +657,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>Coverage expired</td>
 </tr>
 <tr>
-<td><code>MEMBER2C</code></td>
+<td><code>6N89P01QR23</code></td>
 <td>MEMBER 2C</td>
 <td>1949-01-08</td>
 <td>starts <strong>2027-03-25</strong> (four months out)</td>
@@ -666,7 +666,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 </tr>
 </tbody>
 </table>
-<p>Each member is linked to exactly one facility, so FACILITY-1 cannot see MEMBER2A ... MEMBER2C and FACILITY-2 cannot see MEMBER1A ... MEMBER1C.</p>
+<p>Each member is linked to exactly one facility, so FACILITY-1 cannot see 4F67G89HJ01 ... 6N89P01QR23 and FACILITY-2 cannot see 1C34A56EH78 ... 3T56V78WX90.</p>
 <h3 id="25-procedure-codes-and-the-diagnoses-accepted-for-each">2.5 Procedure codes and the diagnoses accepted for each</h3>
 <p>In step 3 you type the <strong>primary CPT/HCPCS first</strong>; the <strong>diagnosis dropdown then lists only the ICD-10 codes accepted for that CPT</strong> (the server enforces the same list).
 The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are the demo reference data (descriptions are this POC's own wording).</p>
@@ -1186,8 +1186,8 @@ enrollments are not of that part or whose physician is not part of the facility.
 </tbody>
 </table>
 <h3 id="32-step-2-member-eligibility">3.2 Step 2: member eligibility</h3>
-<p><strong>You see:</strong> <em>Member number, First name, Last name, Date of birth</em>, a hint with demo members, button <strong>Check member</strong>. The date of service is the one from step 1.</p>
-<p><strong>You do:</strong> <code>MEMBER1A</code>, MEMBER, 1A, 1948-03-14 → <strong>Check member</strong>.</p>
+<p><strong>You see:</strong> <em>MBI, First name, Last name, Date of birth</em>, a hint with demo members, button <strong>Check member</strong>. The date of service is the one from step 1.</p>
+<p><strong>You do:</strong> <code>1C34A56EH78</code>, MEMBER, 1A, 1948-03-14 → <strong>Check member</strong>.</p>
 <p><strong>Backend</strong> (<code>POST /v1/provider/eligibility/member</code>): find the member by number <strong>among patients linked to your facility</strong>; require first name, last name and
 date of birth to match; then look for a coverage period containing the date of service (start and end both inclusive).</p>
 <p><strong>Stored:</strong> one <code>eligibility_checks</code> row, <code>kind='member'</code>, <code>member_id</code>, <code>eligible</code>, <code>result</code> (member summary, plan, dates, reasons). The <strong>date of birth is
@@ -1204,7 +1204,7 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 <tr>
 <td>P2.1</td>
 <td>MEMBER 1A's details (above)</td>
-<td>Green <strong>Eligible</strong>: <em>MEMBER 1A · MEMBER1A · DOB 1948-03-14</em>; the plan name, <em>active</em>, and the coverage dates (started two years ago, no end date).</td>
+<td>Green <strong>Eligible</strong>: <em>MEMBER 1A · 1C34A56EH78 · DOB 1948-03-14</em>; the plan name, <em>active</em>, and the coverage dates (started two years ago, no end date).</td>
 </tr>
 <tr>
 <td>P2.2</td>
@@ -1218,22 +1218,22 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 </tr>
 <tr>
 <td>P2.4</td>
-<td><code>MEMBER2A</code>, MEMBER, 2A, 1953-04-17 (FACILITY-2's patient, with the right details)</td>
+<td><code>4F67G89HJ01</code>, MEMBER, 2A, 1953-04-17 (FACILITY-2's patient, with the right details)</td>
 <td><strong>Same message</strong> (not your patient).</td>
 </tr>
 <tr>
 <td>P2.5</td>
-<td><code>MEMBER1C</code>, MEMBER, 1C, 1944-11-30</td>
+<td><code>3T56V78WX90</code>, MEMBER, 1C, 1944-11-30</td>
 <td><em>The member has no active coverage on …</em> (none on file).</td>
 </tr>
 <tr>
 <td>P2.6</td>
-<td>Sign in as <strong>FACILITY-2 front desk</strong>, <code>MEMBER2B</code>, MEMBER, 2B, 1957-06-21</td>
-<td><em>The member has no active coverage on …</em> (his coverage ended three months ago). <code>MEMBER2A</code>, 1953-04-17 is Eligible.</td>
+<td>Sign in as <strong>FACILITY-2 front desk</strong>, <code>5Y78A90CD12</code>, MEMBER, 2B, 1957-06-21</td>
+<td><em>The member has no active coverage on …</em> (his coverage ended three months ago). <code>4F67G89HJ01</code>, 1953-04-17 is Eligible.</td>
 </tr>
 <tr>
 <td>P2.7</td>
-<td>As FACILITY-1: go <strong>Back</strong>, set the date of service to MEMBER-1B's coverage end date (2027-01-25 if you seeded today; the dates are shown after a check), re-check step 1; then <code>MEMBER1B</code>, MEMBER, 1B, 1951-09-02</td>
+<td>As FACILITY-1: go <strong>Back</strong>, set the date of service to MEMBER-1B's coverage end date (2027-01-25 if you seeded today; the dates are shown after a check), re-check step 1; then <code>2K45M67NP89</code>, MEMBER, 1B, 1951-09-02</td>
 <td><strong>Eligible</strong>: the coverage end date is inclusive.</td>
 </tr>
 <tr>
@@ -1243,7 +1243,7 @@ deliberately not saved</strong> in <code>request</code> (less PHI at rest).</p>
 </tr>
 <tr>
 <td>P2.9</td>
-<td>FACILITY-2, <code>MEMBER2C</code>, MEMBER, 2C, 1949-01-08, default date</td>
+<td>FACILITY-2, <code>6N89P01QR23</code>, MEMBER, 2C, 1949-01-08, default date</td>
 <td>No active coverage (starts 2027-03-25). With a date of service after the start (e.g. <strong>2027-04-01</strong>) → eligible.</td>
 </tr>
 <tr>
@@ -1641,7 +1641,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 </tr>
 <tr>
 <td>P5.10</td>
-<td>Admin → Members → add <code>MEMBER1A</code> (MEMBER, 1A, 1948-03-14) to <strong>FACILITY-2</strong> (links the existing patient). Then FACILITY-2 creates a <code>64483</code> case for MEMBER 1A with PHYSICIAN-2A</td>
+<td>Admin → Members → add <code>1C34A56EH78</code> (MEMBER, 1A, 1948-03-14) to <strong>FACILITY-2</strong> (links the existing patient). Then FACILITY-2 creates a <code>64483</code> case for MEMBER 1A with PHYSICIAN-2A</td>
 <td>Not blocked: FACILITY-1's case for the same patient does not block another facility.</td>
 </tr>
 <tr>
@@ -1762,7 +1762,7 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 <tr>
 <td>P6.8</td>
 <td>Add another member with the <strong>same member number</strong></td>
-<td>Red message <em>That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.</em> Nothing about the other member is shown. Try <code>MEMBER2A</code> (another facility's patient) for the same message.</td>
+<td>Red message <em>That member number is already registered. If this patient is yours, ask the plan's operations team to link them to your facility.</em> Nothing about the other member is shown. Try <code>4F67G89HJ01</code> (another facility's patient) for the same message.</td>
 </tr>
 <tr>
 <td>P6.9</td>
@@ -2586,7 +2586,7 @@ Admin cannot approve before the facility has (the server answers <code>INVALID_A
 </tr>
 <tr>
 <td>A9.10</td>
-<td><strong>Members tab</strong> → <em>Add a member</em>: <code>MEMBER1A</code>, MEMBER, 1A, <code>1948-03-14</code> to <strong>FACILITY-2</strong></td>
+<td><strong>Members tab</strong> → <em>Add a member</em>: <code>1C34A56EH78</code>, MEMBER, 1A, <code>1948-03-14</code> to <strong>FACILITY-2</strong></td>
 <td>200: linked, not duplicated. With date of birth <code>1948-03-15</code> it is refused: <em>exists but the name or date of birth does not match our record</em>.</td>
 </tr>
 <tr>
@@ -2729,7 +2729,7 @@ so a member-facing app could be added later without server changes; only the UI 
 <p>Letter wording (generated text; the names below are the demo cast, the wording is the real template). Provider letter for a non-affirm, such as PA-1001:</p>
 <pre><code>Letter tracking ID: LTR-26XXXXXXXX
 To: REQUESTER-2A, FACILITY-2
-Re: Prior authorization case PA-1001 for MEMBER 2A (member MEMBER2A)
+Re: Prior authorization case PA-1001 for MEMBER 2A (member 4F67G89HJ01)
 Rendering physician: Dr. PHYSICIAN 2A    Date of service: &lt;the date you chose&gt;
 Your prior authorization request has been NON-AFFIRMED.
 Unique Tracking Number (UTN): UT26XXXXXXXXXX

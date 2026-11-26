@@ -31,7 +31,7 @@ export function AdminMembers() {
       <div className="split">
         <div className="stack">
           <div style={{ maxWidth: 360 }}>
-            <input placeholder="Search by name or member number" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder="Search by name or MBI" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <Card
             flush

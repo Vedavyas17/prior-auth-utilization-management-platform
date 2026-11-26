@@ -496,7 +496,7 @@ export function AddPerson({
           </>
         ) : (
           <>
-            <Field label="Member number" error={errs.member_number}>
+            <Field label="MBI" error={errs.member_number}>
               <div style={{ display: "flex", gap: 8 }}>
                 <input value={m.member_number} onChange={(e) => setM({ ...m, member_number: e.target.value })} />
                 <button
@@ -544,8 +544,7 @@ export function AddPerson({
               </div>
             )}
             <div className="muted" style={{ fontSize: 12.5 }}>
-              If the member number already exists with the same name and date of birth, they are linked to this facility
-              instead.
+              If the MBI already exists with the same name and date of birth, they are linked to this facility instead.
             </div>
           </>
         )}

@@ -93,12 +93,12 @@ ENROLLMENTS = [
 
 # key -> (member number, first, last, date of birth, gender, coverage kind, facility key)
 MEMBERS = {
-    "1a": ("MEMBER1A", "MEMBER", "1A", date(1948, 3, 14), "F", "active", "f1"),
-    "1b": ("MEMBER1B", "MEMBER", "1B", date(1951, 9, 2), "M", "ends_soon", "f1"),
-    "1c": ("MEMBER1C", "MEMBER", "1C", date(1944, 11, 30), "F", "none", "f1"),
-    "2a": ("MEMBER2A", "MEMBER", "2A", date(1953, 4, 17), "M", "active", "f2"),
-    "2b": ("MEMBER2B", "MEMBER", "2B", date(1957, 6, 21), "M", "expired", "f2"),
-    "2c": ("MEMBER2C", "MEMBER", "2C", date(1949, 1, 8), "F", "future", "f2"),
+    "1a": ("1C34A56EH78", "MEMBER", "1A", date(1948, 3, 14), "F", "active", "f1"),
+    "1b": ("2K45M67NP89", "MEMBER", "1B", date(1951, 9, 2), "M", "ends_soon", "f1"),
+    "1c": ("3T56V78WX90", "MEMBER", "1C", date(1944, 11, 30), "F", "none", "f1"),
+    "2a": ("4F67G89HJ01", "MEMBER", "2A", date(1953, 4, 17), "M", "active", "f2"),
+    "2b": ("5Y78A90CD12", "MEMBER", "2B", date(1957, 6, 21), "M", "expired", "f2"),
+    "2c": ("6N89P01QR23", "MEMBER", "2C", date(1949, 1, 8), "F", "future", "f2"),
 }
 
 # facility key -> [(name, title, phone)]

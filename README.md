@@ -70,7 +70,7 @@ Every portal needs a username and password. All demo accounts share one password
 
 1. **Provider portal**, choose FACILITY-1, sign in as `facility1.frontdesk`.
    - Step 1: use PHYSICIAN-1A's NPI (shown on the Physicians tab), pick Medicare part **B** and check eligibility. PHYSICIAN-1C is refused (enrollment pending) and PHYSICIAN-2A is refused (belongs to another facility).
-   - Step 2: member number `MEMBER1A`, first name `MEMBER`, last name `1A`, date of birth `1948-03-14`.
+   - Step 2: MBI `1C34A56EH78`, first name `MEMBER`, last name `1A`, date of birth `1948-03-14`.
    - Step 3: CPT `64483`, a diagnosis from the dropdown, and a requester.
    - Step 4: upload any PDF and create the case (PA-1000).
 2. **Admin portal**, sign in as `admin1`. Open Cases, then Unassigned, and assign the case to REVIEWER-1. REVIEWER-2 treats MEMBER-1A, so that reviewer can never be assigned or see the case.

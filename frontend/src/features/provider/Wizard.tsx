@@ -419,7 +419,7 @@ export function Wizard({
         <div className="stack">
           <div className="row">
             <label>
-              Member number
+              MBI (Medicare number)
               <input value={m.member_number} onChange={(e) => setM({ ...m, member_number: e.target.value })} />
             </label>
             <label>

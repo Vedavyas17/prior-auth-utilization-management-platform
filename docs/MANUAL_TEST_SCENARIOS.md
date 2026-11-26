@@ -33,12 +33,12 @@ Password for **every** account: `oXbRiDgEhEaLtH@26`
 
 | Member (type number, first name, last name, date of birth) | Facility | Coverage |
 |---|---|---|
-| `MEMBER1A`, MEMBER, 1A, 1948-03-14 | FACILITY-1 | Active (treated by REVIEWER-2) |
-| `MEMBER1B`, MEMBER, 1B, 1951-09-02 | FACILITY-1 | Ends in **two months** |
-| `MEMBER1C`, MEMBER, 1C, 1944-11-30 | FACILITY-1 | **None on file** |
-| `MEMBER2A`, MEMBER, 2A, 1953-04-17 | FACILITY-2 | Active (treated by REVIEWER-3) |
-| `MEMBER2B`, MEMBER, 2B, 1957-06-21 | FACILITY-2 | **Expired** three months ago |
-| `MEMBER2C`, MEMBER, 2C, 1949-01-08 | FACILITY-2 | **Starts in four months** |
+| `1C34A56EH78`, MEMBER, 1A, 1948-03-14 | FACILITY-1 | Active (treated by REVIEWER-2) |
+| `2K45M67NP89`, MEMBER, 1B, 1951-09-02 | FACILITY-1 | Ends in **two months** |
+| `3T56V78WX90`, MEMBER, 1C, 1944-11-30 | FACILITY-1 | **None on file** |
+| `4F67G89HJ01`, MEMBER, 2A, 1953-04-17 | FACILITY-2 | Active (treated by REVIEWER-3) |
+| `5Y78A90CD12`, MEMBER, 2B, 1957-06-21 | FACILITY-2 | **Expired** three months ago |
+| `6N89P01QR23`, MEMBER, 2C, 1949-01-08 | FACILITY-2 | **Starts in four months** |
 
 In the app these appear as **FACILITY-1**, **Dr. PHYSICIAN 1A**, **MEMBER 1A** (physicians always get a "Dr." prefix, members have first name MEMBER and last name 1A). Requesters: REQUESTER-1A, REQUESTER-1B (FACILITY-1), REQUESTER-2A (FACILITY-2). To see physician NPIs: provider portal > **Physicians** tab (or the chips in the request form's step 1).
 
@@ -67,7 +67,7 @@ Handy codes (all in the dropdowns): **CPT 64483** with diagnosis **M54.16** (a n
 | S15 | **Reviewer portal** `reviewer1`, press Back, then **Sign out**, then sign in as `reviewer2` | Back keeps you as REVIEWER-1; only after signing out can another reviewer sign in | ☐ |
 | S16 | **Provider portal** | "Which facility are you working for?": FACILITY-1 and FACILITY-2 cards plus **Request a new facility**. Nothing else about any facility is shown | ☐ |
 | S17 | **FACILITY-1** > `facility1.frontdesk` | The whole page is FACILITY-1: physicians 1A-1C, members 1A-1C. **No sign of FACILITY-2 anywhere**, no facility switcher | ☐ |
-| S18 | Sign out, **FACILITY-2** > `facility2.frontdesk` | Only 2A-2C and MEMBER2A-2C | ☐ |
+| S18 | Sign out, **FACILITY-2** > `facility2.frontdesk` | Only 2A-2C and 4F67G89HJ01-2C | ☐ |
 | S19 | Sign in as `facility1.billing` (FACILITY-1) | Same facility, same data as the front desk login | ☐ |
 
 ---
@@ -107,13 +107,13 @@ Physicians need **FACILITY approval, then ADMIN approval**. Members need **the f
 | R8 | Add a physician with an NPI that already exists (e.g. PHYSICIAN-2A's) | "A physician with this NPI is already registered. Ask operations..." and **no name** from the other facility is revealed. A bad NPI (`1234567890`) says it is not a valid NPI | ☐ |
 | R9 | FACILITY-1 front desk > **Members** tab. **Test ID**, first `Ingrid`, last `Solberg`, DOB `1955-02-11`, plan and start date pre-filled, **Approved by: The facility** > **Add and approve member** | Added, **Coverage verified**, "Approved by FACILITY-1". **No admin step.** In New request step 2 she is Eligible straight away | ☐ |
 | R10 | Add a member and choose **Approved by: PHYSICIAN-1A** (the list offers only approved physicians of your facility) | Added; the table shows "Approved by PHYSICIAN 1A". A pending physician or another facility's physician is not in the list | ☐ |
-| R11 | Add a member with an existing number (`MEMBER2A`) from FACILITY-1 | "That member number is already registered ..." with nothing about MEMBER-2A revealed | ☐ |
+| R11 | Add a member with an existing number (`4F67G89HJ01`) from FACILITY-1 | "That member number is already registered ..." with nothing about MEMBER-2A revealed | ☐ |
 | R12 | Member form: number `ab`, first name `R2D2`, a future date of birth, an end date before the start date | A message under each field | ☐ |
-| R13 | **Admin > Members tab** > right-hand form: add a member to FACILITY-2 with the number `MEMBER2A`, name MEMBER 2A, DOB `1953-04-17` | Linked (not duplicated). With DOB `1953-04-18` it is refused: "name or date of birth does not match" | ☐ |
+| R13 | **Admin > Members tab** > right-hand form: add a member to FACILITY-2 with the number `4F67G89HJ01`, name MEMBER 2A, DOB `1953-04-17` | Linked (not duplicated). With DOB `1953-04-18` it is refused: "name or date of birth does not match" | ☐ |
 | R14 | **Admin > Registry > Physicians** > **Link an existing physician by NPI**: FACILITY-1 + PHYSICIAN-2A's NPI | PHYSICIAN-2A now practises at both; FACILITY-1 can use them in step 1 | ☐ |
 | R15 | **Admin > Registry > Needs verification** | Lists PHYSICIAN-1C (pending), PHYSICIAN-2B (expired), MEMBER-1C (no coverage), MEMBER-2B (expired), MEMBER-2C (future), each with a **Record enrollment / Record coverage** button | ☐ |
 | R16 | **Record enrollment** for PHYSICIAN-1C (Part B, status approved, a Medicare ID) | Toast; she leaves the queue; step 1 with 1C and Part B is now Eligible | ☐ |
-| R17 | **Record coverage** for MEMBER-1C (plan, start date today) | Toast; step 2 for MEMBER1C is now Eligible | ☐ |
+| R17 | **Record coverage** for MEMBER-1C (plan, start date today) | Toast; step 2 for 3T56V78WX90 is now Eligible | ☐ |
 | R18 | **Admin > Registry > Activity** | Every action above, newest first: who, what, which facility. **No patient names** | ☐ |
 | R19 | Sign in as `reviewer1` and open Swagger `POST /v1/provider/members` | 403: reviewers cannot add anyone | ☐ |
 | R20 | FACILITY-2 front desk > Physicians / Members | Never shows Ana Delgado, Ingrid Solberg or anything added by FACILITY-1 | ☐ |
@@ -149,15 +149,15 @@ Sign in as `facility1.frontdesk` unless stated. Default date of service is today
 
 | # | Do this | You should see | ✔ |
 |---|---|---|---|
-| M1 | FACILITY-1, passing step 1. `MEMBER1A`, MEMBER, 1A, `1948-03-14` > **Check member** | Eligible, plan name and coverage dates shown | ☐ |
-| M2 | `MEMBER1B`, 1951-09-02 | Eligible now. Go **Back**, set the date of service **after** the coverage end (about 2 months out, check the dates shown), re-check step 1 and 2 | ☐ |
+| M1 | FACILITY-1, passing step 1. `1C34A56EH78`, MEMBER, 1A, `1948-03-14` > **Check member** | Eligible, plan name and coverage dates shown | ☐ |
+| M2 | `2K45M67NP89`, 1951-09-02 | Eligible now. Go **Back**, set the date of service **after** the coverage end (about 2 months out, check the dates shown), re-check step 1 and 2 | ☐ |
 | M3 | ...the coverage end date itself | Eligible: the end date is **inclusive**. The day after: "no active coverage" | ☐ |
-| M4 | `MEMBER1C` (before R17) | "The member has no active coverage on <date>" | ☐ |
-| M5 | `MEMBER1A` with a wrong date of birth | "No member matching this member number, name and date of birth is linked to your facility" (same message as a non-existent member: nothing to probe) | ☐ |
-| M6 | FACILITY-1 types `MEMBER2A` with the right details | Same "No member matching ..." message: FACILITY-2's patient is invisible to FACILITY-1 | ☐ |
-| M7 | FACILITY-2: `MEMBER2B` | "no active coverage" (expired) | ☐ |
-| M8 | FACILITY-2: `MEMBER2C` | "no active coverage" now; with a date of service after the coverage start (about 4 months out) it is Eligible | ☐ |
-| M9 | FACILITY-2: `MEMBER2A`, 1953-04-17 | Eligible | ☐ |
+| M4 | `3T56V78WX90` (before R17) | "The member has no active coverage on <date>" | ☐ |
+| M5 | `1C34A56EH78` with a wrong date of birth | "No member matching this member number, name and date of birth is linked to your facility" (same message as a non-existent member: nothing to probe) | ☐ |
+| M6 | FACILITY-1 types `4F67G89HJ01` with the right details | Same "No member matching ..." message: FACILITY-2's patient is invisible to FACILITY-1 | ☐ |
+| M7 | FACILITY-2: `5Y78A90CD12` | "no active coverage" (expired) | ☐ |
+| M8 | FACILITY-2: `6N89P01QR23` | "no active coverage" now; with a date of service after the coverage start (about 4 months out) it is Eligible | ☐ |
+| M9 | FACILITY-2: `4F67G89HJ01`, 1953-04-17 | Eligible | ☐ |
 | M10 | Pass step 2, go **Back** to step 1, change anything, come forward | Step 2 must be re-checked if the date of service changed | ☐ |
 
 ---
@@ -215,13 +215,13 @@ With PA-1000 open (ready for review): FACILITY-1, PHYSICIAN-1A, MEMBER-1A, CPT 6
 |---|---|---|---|
 | D1 | Create another case for exactly that combination (any date of service) | Refused: "Case PA-1000 for the same patient, physician and CPT ... is still ready for review". Step 3's early warning shows it **before** you reach step 4 | ☐ |
 | D2 | A **different CPT** (e.g. 62323) for the same patient and physician | Allowed | ☐ |
-| D3 | Same CPT and physician, **different member** (MEMBER1B) | Allowed: a different member is not a duplicate | ☐ |
-| D4 | Same CPT and member, **different physician**: PHYSICIAN-1B, **Part A**, Hospital outpatient, MEMBER1A, CPT 64483 | Allowed (the physician is part of the combination) | ☐ |
+| D3 | Same CPT and physician, **different member** (2K45M67NP89) | Allowed: a different member is not a duplicate | ☐ |
+| D4 | Same CPT and member, **different physician**: PHYSICIAN-1B, **Part A**, Hospital outpatient, 1C34A56EH78, CPT 64483 | Allowed (the physician is part of the combination) | ☐ |
 | D5 | The **additional** CPT 64484 of PA-1000 as the new case's primary | Refused: any CPT in common counts, so a case cannot be split to dodge the rule | ☐ |
 | D6 | After PA-1000 is **affirmed**: try the same combination again for a date between today and PA-1000's date of service (inclusive) | Refused: "already covers CPT 64483 ... A new case cannot have a date of service from today through <PA-1000's date>" with the fix "Choose a date after ..." | ☐ |
 | D7 | The same combination with a date of service **after** that date | Allowed | ☐ |
 | D8 | **Dismissed** case (PA-1002 after step 10): create a new case for the same facility, physician, patient and CPT | Allowed (a dismissal never blocks) and the new case is a **Resubmission**: its Case card says "resubmission of PA-1002" | ☐ |
-| D9 | Admin > Members > add MEMBER1A (MEMBER, 1A, 1948-03-14) to **FACILITY-2** (links the existing patient). Then FACILITY-2 creates a 64483 case for MEMBER 1A with PHYSICIAN-2A | Allowed: FACILITY-1's case for the same patient does not block another facility | ☐ |
+| D9 | Admin > Members > add 1C34A56EH78 (MEMBER, 1A, 1948-03-14) to **FACILITY-2** (links the existing patient). Then FACILITY-2 creates a 64483 case for MEMBER 1A with PHYSICIAN-2A | Allowed: FACILITY-1's case for the same patient does not block another facility | ☐ |
 | D10 | A decided case whose letters are **still held** | The refusal message shows it as "ready for review" (the outcome is not leaked) | ☐ |
 
 ---

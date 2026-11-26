@@ -80,7 +80,7 @@ export function ProviderMembers() {
             <table>
               <thead>
                 <tr>
-                  <th>Member number</th>
+                  <th>MBI</th>
                   <th>Name</th>
                   <th>Date of birth</th>
                   <th>Coverage</th>
@@ -113,9 +113,9 @@ export function ProviderMembers() {
             approval. The member can be used in a new request straight away.
           </div>
           <Field
-            label="Member number"
+            label="MBI"
             error={errs.member_number}
-            hint="From the member's card: 6-20 letters or digits."
+            hint="The member's Medicare Beneficiary Identifier, as printed on their Medicare card."
           >
             <div style={{ display: "flex", gap: 8 }}>
               <input
