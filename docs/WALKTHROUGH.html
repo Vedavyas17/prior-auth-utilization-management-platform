@@ -1683,15 +1683,15 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <p>A provider who disagrees with a <strong>non-affirm</strong> decision creates a new case with request type <strong>Resubmission</strong> and the <strong>UTN</strong> of the non-affirmed case (the UTN is on the letter). The rules:</p>
 <ul>
 <li><strong>Same facility, same physician, same member</strong> as the challenged case.</li>
-<li>The <strong>date of service is the day after the challenged case was created</strong> (not its date of service). It can therefore be in the past: the "not in the past" rule is waived for resubmissions.</li>
+<li>The <strong>date of service cannot be before the day after the challenged case was created</strong> (not its date of service). That day is the earliest allowed date and is pre-filled; the provider may choose any later date up to the normal 12 months ahead. A date before it is refused (<code>RESUBMISSION_DATE_OF_SERVICE</code>). The earliest day may already have passed, so the "not in the past" rule is waived for resubmissions.</li>
 <li>The UTN can be used until <strong>15 days after the challenged case was created</strong>, inclusive (setting <code>resubmission_window_days</code>).</li>
 <li>Each UTN can be challenged <strong>once</strong>. If the resubmission is non-affirmed too, the next challenge must use <strong>that resubmission's UTN</strong>; the first UTN is then refused (<code>RESUBMISSION_ALREADY_FILED</code>).</li>
 <li>The UTN only works once the admin has <strong>sent the letters</strong>. An unknown UTN, an unsent one, an affirmed case's UTN and another facility's UTN all give the same answer, <code>RESUBMISSION_UTN_NOT_FOUND</code>, so nothing is revealed.</li>
 <li>The duplicate rule of section 3.6 does not apply to a resubmission (it would otherwise be blocked by the case it challenges).</li>
 <li>The database backs this up: a Resubmission must name its previous case (check constraint) and a case can have only one resubmission (unique index).</li>
 </ul>
-<p>In the wizard, <strong>step 1</strong> starts with <strong>Request type</strong>: <em>Initial</em> or <em>Resubmission</em>. Choosing Resubmission shows a <strong>UTN of the non-affirmed case</strong> box and a <strong>Look up</strong> button. After the lookup the physician NPI is filled in and the date of service is fixed to the required day (read-only), with the challenged case number and a <strong>valid until</strong> date shown. The member is entered again in step 2 and must match. Priority is chosen in step 3 as for any case. The case page shows <em>Request type</em> and, for a resubmission, <em>resubmission of PA-…</em>.</p>
-<p><em>Sign in as <strong>FACILITY-2 front desk</strong>. These tests need PA-1001 decided <strong>non-affirm with its letters sent</strong> (section 2.6; do the admin step A4 for it first). Today = 2026-11-25 and PA-1001 was created today, so its resubmission date of service is <strong>2026-11-26</strong> and its UTN works until <strong>2026-12-10</strong>. Copy PA-1001's UTN (<code>UT26…</code>) from its details page.</em></p>
+<p>In the wizard, <strong>step 1</strong> starts with <strong>Request type</strong>: <em>Initial</em> or <em>Resubmission</em>. Choosing Resubmission shows a <strong>UTN of the non-affirmed case</strong> box and a <strong>Look up</strong> button. After the lookup the physician NPI is filled in and the date of service is pre-filled with the earliest allowed day (the day after the challenged case was created); the date picker starts at that day and a later date can be chosen. The challenged case number and a <strong>valid until</strong> date are shown, with the challenged case number and a <strong>valid until</strong> date shown. The member is entered again in step 2 and must match. Priority is chosen in step 3 as for any case. The case page shows <em>Request type</em> and, for a resubmission, <em>resubmission of PA-…</em>.</p>
+<p><em>Sign in as <strong>FACILITY-2 front desk</strong>. These tests need PA-1001 decided <strong>non-affirm with its letters sent</strong> (section 2.6; do the admin step A4 for it first). Today = 2026-11-25 and PA-1001 was created today, so the earliest date of service of its resubmission is <strong>2026-11-26</strong> and its UTN works until <strong>2026-12-10</strong>. Copy PA-1001's UTN (<code>UT26…</code>) from its details page.</em></p>
 <table>
 <thead>
 <tr>
@@ -1704,7 +1704,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P7.1</td>
 <td>New request → step 1 → <strong>Request type: Resubmission</strong>, paste PA-1001's UTN → <strong>Look up</strong></td>
-<td>The physician NPI is filled in (PHYSICIAN-2A, <code>2000000218</code>), the date of service shows <strong>2026-11-26</strong> and cannot be edited, and the box shows <em>PA-1001</em> and <em>valid until 2026-12-10</em>.</td>
+<td>The physician NPI is filled in (PHYSICIAN-2A, <code>2000000218</code>), the date of service is pre-filled with <strong>2026-11-26</strong> (editable; the date picker starts at that day, earlier days cannot be picked), and the box shows <em>PA-1001</em> and <em>valid until 2026-12-10</em>.</td>
 </tr>
 <tr>
 <td>P7.2</td>
@@ -1714,12 +1714,17 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P7.3</td>
 <td>Past date of service: set the computer's date to <strong>2026-11-30</strong> (before 2026-12-10) and repeat P7.1-P7.2 with another non-affirmed case, or read the automated test</td>
-<td>Accepted although 2026-11-26 is in the past. Automated: <code>test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed</code>.</td>
+<td>Accepted although the earliest day, 2026-11-26, is in the past. Automated: <code>test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed</code>.</td>
 </tr>
 <tr>
 <td>P7.4</td>
-<td>Wrong date (Swagger): <code>POST /v1/provider/eligibility/provider</code> with <code>previous_utn</code> = PA-1001's UTN and <code>date_of_service</code> <strong>2026-11-30</strong></td>
-<td>422 <code>RESUBMISSION_DATE_OF_SERVICE</code>: <em>The date of service of a resubmission is the day after case PA-1001 was created: 2026-11-26.</em></td>
+<td>Date before the earliest (Swagger): <code>POST /v1/provider/eligibility/provider</code> with <code>previous_utn</code> = PA-1001's UTN and <code>date_of_service</code> <strong>2026-11-25</strong></td>
+<td>422 <code>RESUBMISSION_DATE_OF_SERVICE</code>: <em>The date of service of a resubmission cannot be before the day after case PA-1001 was created: 2026-11-26.</em> Hint: use 2026-11-26 or a later date.</td>
+</tr>
+<tr>
+<td>P7.4b</td>
+<td>Later date (Swagger or wizard): same call with <code>date_of_service</code> <strong>2026-12-15</strong></td>
+<td>Accepted: the earliest day is only a minimum. The case keeps 2026-12-15 as its date of service.</td>
 </tr>
 <tr>
 <td>P7.5</td>
@@ -1749,7 +1754,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P7.10</td>
 <td>Chain: as admin, have the resubmission (PA-1004) decided <strong>non-affirm</strong> and send its letters. Then as FACILITY-2 Look up <strong>PA-1001's</strong> UTN, then <strong>PA-1004's</strong> UTN</td>
-<td>PA-1001's UTN: <code>RESUBMISSION_ALREADY_FILED</code>. PA-1004's UTN: accepted, with the date of service <strong>the day after PA-1004 was created</strong> and a valid-until date 15 days after PA-1004's creation. Creating it gives a second resubmission (<em>resubmission of PA-1004</em>).</td>
+<td>PA-1001's UTN: <code>RESUBMISSION_ALREADY_FILED</code>. PA-1004's UTN: accepted, with the earliest date of service <strong>the day after PA-1004 was created</strong> and a valid-until date 15 days after PA-1004's creation. Creating it gives a second resubmission (<em>resubmission of PA-1004</em>).</td>
 </tr>
 <tr>
 <td>P7.11</td>
@@ -1759,7 +1764,7 @@ facility + physician + member means two simultaneous submissions cannot both sli
 <tr>
 <td>P7.12</td>
 <td>Swagger <code>POST /v1/provider/resubmission/lookup</code> <code>{"utn": "&lt;PA-1001's UTN&gt;"}</code></td>
-<td>200 with previous case number, physician, member, <code>required_date_of_service</code>, <code>valid_until</code> and <code>problems: []</code>. A UTN that cannot be resubmitted gives 422.</td>
+<td>200 with previous case number, physician, member, <code>earliest_date_of_service</code>, <code>valid_until</code> and <code>problems: []</code>. A UTN that cannot be resubmitted gives 422.</td>
 </tr>
 </tbody>
 </table>
@@ -3001,7 +3006,7 @@ Decision by procedure:
 <li>&#9744; <strong>P5.8-P5.10</strong> Different member / different physician / different facility are not blocked</li>
 <li>&#9744; <strong>P5.11</strong> A dismissed case does not block (the new case is a fresh Initial case)</li>
 <li>&#9744; <strong>P5.12-P5.15</strong> Precheck endpoint, server enforcement without the UI, the window after your own decision, a visible non-affirm points to the resubmission route</li>
-<li>&#9744; <strong>P7.1-P7.2</strong> Resubmission happy path: UTN lookup fills physician and a fixed date of service (the day after the challenged case was created); the case shows <em>resubmission of PA-…</em></li>
+<li>&#9744; <strong>P7.1-P7.2</strong> Resubmission happy path: UTN lookup fills physician and a pre-filled, editable date of service (earliest: the day after the challenged case was created; a later date can be chosen); the case shows <em>resubmission of PA-…</em></li>
 <li>&#9744; <strong>P7.3</strong> A resubmission may have a date of service in the past</li>
 <li>&#9744; <strong>P7.4-P7.6</strong> Wrong date of service, physician or member refused with a specific code</li>
 <li>&#9744; <strong>P7.7</strong> Unknown, unsent, affirmed or another facility's UTN all give the same "not found"</li>
@@ -3288,7 +3293,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td></td>
 <td><code>POST /v1/provider/resubmission/lookup</code> (body: <code>utn</code>)</td>
-<td>Resubmission: previous case number, physician, member, <code>required_date_of_service</code>, <code>valid_until</code>, <code>problems</code> (422 if the UTN cannot be resubmitted)</td>
+<td>Resubmission: previous case number, physician, member, <code>earliest_date_of_service</code>, <code>valid_until</code>, <code>problems</code> (422 if the UTN cannot be resubmitted)</td>
 </tr>
 <tr>
 <td></td>
@@ -3590,7 +3595,7 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td><strong>Resubmission</strong></td>
-<td>A new case of request type Resubmission that challenges a non-affirm decision by its UTN: same facility, physician and member; date of service = the day after the challenged case was created; allowed until 15 days after that day; one challenge per UTN (a further challenge uses the resubmission's own UTN)</td>
+<td>A new case of request type Resubmission that challenges a non-affirm decision by its UTN: same facility, physician and member; date of service no earlier than the day after the challenged case was created (later dates allowed); allowed until 15 days after that day; one challenge per UTN (a further challenge uses the resubmission's own UTN)</td>
 </tr>
 <tr>
 <td><strong>Review due date (SLA)</strong></td>

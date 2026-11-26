@@ -97,7 +97,7 @@ Every non-2xx response has this shape:
 | `RESUBMISSION_WINDOW_CLOSED` | The UTN can only be used until the 15th day after the challenged case was created. | File a new initial request. |
 | `RESUBMISSION_ALREADY_FILED` | That case was already challenged by a resubmission. | Use the UTN of the resubmission named in the message (a UTN can be challenged once). |
 | `RESUBMISSION_DETAILS_MISMATCH` | The physician or member differs from the challenged case. | Use the same rendering physician and member. |
-| `RESUBMISSION_DATE_OF_SERVICE` | A resubmission's date of service is the day after the challenged case was created. | Use the date in the message. |
+| `RESUBMISSION_DATE_OF_SERVICE` | A resubmission's date of service cannot be before the day after the challenged case was created. | Use the date in the message or a later one. |
 | `CLINICAL_NOTE_TOO_LONG` | Note over 20,000 characters. | Shorten it. |
 
 ### Reviewing and assigning

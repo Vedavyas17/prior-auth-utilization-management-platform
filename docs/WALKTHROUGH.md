@@ -711,31 +711,32 @@ facility + physician + member means two simultaneous submissions cannot both sli
 A provider who disagrees with a **non-affirm** decision creates a new case with request type **Resubmission** and the **UTN** of the non-affirmed case (the UTN is on the letter). The rules:
 
 * **Same facility, same physician, same member** as the challenged case.
-* The **date of service is the day after the challenged case was created** (not its date of service). It can therefore be in the past: the "not in the past" rule is waived for resubmissions.
+* The **date of service cannot be before the day after the challenged case was created** (not its date of service). That day is the earliest allowed date and is pre-filled; the provider may choose any later date up to the normal 12 months ahead. A date before it is refused (`RESUBMISSION_DATE_OF_SERVICE`). The earliest day may already have passed, so the "not in the past" rule is waived for resubmissions.
 * The UTN can be used until **15 days after the challenged case was created**, inclusive (setting `resubmission_window_days`).
 * Each UTN can be challenged **once**. If the resubmission is non-affirmed too, the next challenge must use **that resubmission's UTN**; the first UTN is then refused (`RESUBMISSION_ALREADY_FILED`).
 * The UTN only works once the admin has **sent the letters**. An unknown UTN, an unsent one, an affirmed case's UTN and another facility's UTN all give the same answer, `RESUBMISSION_UTN_NOT_FOUND`, so nothing is revealed.
 * The duplicate rule of section 3.6 does not apply to a resubmission (it would otherwise be blocked by the case it challenges).
 * The database backs this up: a Resubmission must name its previous case (check constraint) and a case can have only one resubmission (unique index).
 
-In the wizard, **step 1** starts with **Request type**: *Initial* or *Resubmission*. Choosing Resubmission shows a **UTN of the non-affirmed case** box and a **Look up** button. After the lookup the physician NPI is filled in and the date of service is fixed to the required day (read-only), with the challenged case number and a **valid until** date shown. The member is entered again in step 2 and must match. Priority is chosen in step 3 as for any case. The case page shows *Request type* and, for a resubmission, *resubmission of PA-…*.
+In the wizard, **step 1** starts with **Request type**: *Initial* or *Resubmission*. Choosing Resubmission shows a **UTN of the non-affirmed case** box and a **Look up** button. After the lookup the physician NPI is filled in and the date of service is pre-filled with the earliest allowed day (the day after the challenged case was created); the date picker starts at that day and a later date can be chosen. The challenged case number and a **valid until** date are shown, with the challenged case number and a **valid until** date shown. The member is entered again in step 2 and must match. Priority is chosen in step 3 as for any case. The case page shows *Request type* and, for a resubmission, *resubmission of PA-…*.
 
-*Sign in as **FACILITY-2 front desk**. These tests need PA-1001 decided **non-affirm with its letters sent** (section 2.6; do the admin step A4 for it first). Today = 2026-11-25 and PA-1001 was created today, so its resubmission date of service is **2026-11-26** and its UTN works until **2026-12-10**. Copy PA-1001's UTN (`UT26…`) from its details page.*
+*Sign in as **FACILITY-2 front desk**. These tests need PA-1001 decided **non-affirm with its letters sent** (section 2.6; do the admin step A4 for it first). Today = 2026-11-25 and PA-1001 was created today, so the earliest date of service of its resubmission is **2026-11-26** and its UTN works until **2026-12-10**. Copy PA-1001's UTN (`UT26…`) from its details page.*
 
 | # | Try this | Expected |
 |---|---|---|
-| P7.1 | New request → step 1 → **Request type: Resubmission**, paste PA-1001's UTN → **Look up** | The physician NPI is filled in (PHYSICIAN-2A, `2000000218`), the date of service shows **2026-11-26** and cannot be edited, and the box shows *PA-1001* and *valid until 2026-12-10*. |
+| P7.1 | New request → step 1 → **Request type: Resubmission**, paste PA-1001's UTN → **Look up** | The physician NPI is filled in (PHYSICIAN-2A, `2000000218`), the date of service is pre-filled with **2026-11-26** (editable; the date picker starts at that day, earlier days cannot be picked), and the box shows *PA-1001* and *valid until 2026-12-10*. |
 | P7.2 | Happy path: **Check eligibility** → step 2: MEMBER 2A (`4F67G89HJ01`, 1953-04-17) → step 3: `64483`, `M54.16`, a requester → step 4: PDF → **Create case** | Created (no duplicate warning at step 3 although PA-1001 has the same physician, member and CPT). The case page shows *Request type: Resubmission* and *resubmission of PA-1001*; date of service 2026-11-26. |
-| P7.3 | Past date of service: set the computer's date to **2026-11-30** (before 2026-12-10) and repeat P7.1-P7.2 with another non-affirmed case, or read the automated test | Accepted although 2026-11-26 is in the past. Automated: `test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed`. |
-| P7.4 | Wrong date (Swagger): `POST /v1/provider/eligibility/provider` with `previous_utn` = PA-1001's UTN and `date_of_service` **2026-11-30** | 422 `RESUBMISSION_DATE_OF_SERVICE`: *The date of service of a resubmission is the day after case PA-1001 was created: 2026-11-26.* |
+| P7.3 | Past date of service: set the computer's date to **2026-11-30** (before 2026-12-10) and repeat P7.1-P7.2 with another non-affirmed case, or read the automated test | Accepted although the earliest day, 2026-11-26, is in the past. Automated: `test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed`. |
+| P7.4 | Date before the earliest (Swagger): `POST /v1/provider/eligibility/provider` with `previous_utn` = PA-1001's UTN and `date_of_service` **2026-11-25** | 422 `RESUBMISSION_DATE_OF_SERVICE`: *The date of service of a resubmission cannot be before the day after case PA-1001 was created: 2026-11-26.* Hint: use 2026-11-26 or a later date. |
+| P7.4b | Later date (Swagger or wizard): same call with `date_of_service` **2026-12-15** | Accepted: the earliest day is only a minimum. The case keeps 2026-12-15 as its date of service. |
 | P7.5 | Wrong physician: same call, physician `2000000234` (PHYSICIAN-2C, also approved for Part B) | 422 `RESUBMISSION_DETAILS_MISMATCH` on `physician_npi`: *must have the same physician as case PA-1001*. |
 | P7.6 | Wrong member: in step 2 of a resubmission enter **MEMBER 2B** (`5Y78A90CD12`, 1957-06-21) | `RESUBMISSION_DETAILS_MISMATCH` on `member_number` (*must have the same member as case PA-1001*). MEMBER 2B's expired coverage is reported too, in the same list. |
 | P7.7 | Unknown UTN: Look up `UT0000000000`; then PA-1003's UTN (affirmed, sent); then a FACILITY-1 UTN (as FACILITY-2); then the UTN of a non-affirmed case whose letters are still held | Every time the same red message and `RESUBMISSION_UTN_NOT_FOUND`: nothing tells you whether the case exists, who owns it or what was decided. |
 | P7.8 | Expired: set the computer's date to **2026-12-10**, Look up PA-1001's UTN (before P7.2 is done, or with another non-affirmed case); then **2026-12-11** | 2026-12-10 still works (inclusive). 2026-12-11: `RESUBMISSION_WINDOW_CLOSED`, *could be used until 2026-12-10*; a new Initial request is needed. Automated: `test_the_utn_expires_15_days_after_the_case_was_created`. |
 | P7.9 | After P7.2, Look up PA-1001's UTN again | `RESUBMISSION_ALREADY_FILED`: *Case PA-1001 was already challenged by resubmission PA-1004 ... use the UTN of PA-1004*. (Case numbers shift if you made extra cases.) |
-| P7.10 | Chain: as admin, have the resubmission (PA-1004) decided **non-affirm** and send its letters. Then as FACILITY-2 Look up **PA-1001's** UTN, then **PA-1004's** UTN | PA-1001's UTN: `RESUBMISSION_ALREADY_FILED`. PA-1004's UTN: accepted, with the date of service **the day after PA-1004 was created** and a valid-until date 15 days after PA-1004's creation. Creating it gives a second resubmission (*resubmission of PA-1004*). |
+| P7.10 | Chain: as admin, have the resubmission (PA-1004) decided **non-affirm** and send its letters. Then as FACILITY-2 Look up **PA-1001's** UTN, then **PA-1004's** UTN | PA-1001's UTN: `RESUBMISSION_ALREADY_FILED`. PA-1004's UTN: accepted, with the earliest date of service **the day after PA-1004 was created** and a valid-until date 15 days after PA-1004's creation. Creating it gives a second resubmission (*resubmission of PA-1004*). |
 | P7.11 | Request type **Initial** with a UTN, or **Resubmission** with the UTN box empty (Swagger `POST /v1/provider/cases`) | 422 `RESUBMISSION_UTN_REQUIRED` in both cases: a resubmission needs a UTN, and a UTN is only accepted together with request type Resubmission. |
-| P7.12 | Swagger `POST /v1/provider/resubmission/lookup` `{"utn": "<PA-1001's UTN>"}` | 200 with previous case number, physician, member, `required_date_of_service`, `valid_until` and `problems: []`. A UTN that cannot be resubmitted gives 422. |
+| P7.12 | Swagger `POST /v1/provider/resubmission/lookup` `{"utn": "<PA-1001's UTN>"}` | 200 with previous case number, physician, member, `earliest_date_of_service`, `valid_until` and `problems: []`. A UTN that cannot be resubmitted gives 422. |
 
 ---
 
@@ -1288,7 +1289,7 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **P5.8-P5.10** Different member / different physician / different facility are not blocked
 - [ ] **P5.11** A dismissed case does not block (the new case is a fresh Initial case)
 - [ ] **P5.12-P5.15** Precheck endpoint, server enforcement without the UI, the window after your own decision, a visible non-affirm points to the resubmission route
-- [ ] **P7.1-P7.2** Resubmission happy path: UTN lookup fills physician and a fixed date of service (the day after the challenged case was created); the case shows *resubmission of PA-…*
+- [ ] **P7.1-P7.2** Resubmission happy path: UTN lookup fills physician and a pre-filled, editable date of service (earliest: the day after the challenged case was created; a later date can be chosen); the case shows *resubmission of PA-…*
 - [ ] **P7.3** A resubmission may have a date of service in the past
 - [ ] **P7.4-P7.6** Wrong date of service, physician or member refused with a specific code
 - [ ] **P7.7** Unknown, unsent, affirmed or another facility's UTN all give the same "not found"
@@ -1402,7 +1403,7 @@ Every route requires one named permission; anything else returns 403.
 | Provider | `GET /v1/provider/context` | Facility, its physicians and requesters |
 | | `GET /v1/provider/reference/procedure-codes?q=` · `.../diagnosis-codes?procedure_code=64483` | Code search; diagnoses accepted for a CPT |
 | | `POST /v1/provider/cases/precheck` | Early duplicate warning (changes nothing) |
-| | `POST /v1/provider/resubmission/lookup` (body: `utn`) | Resubmission: previous case number, physician, member, `required_date_of_service`, `valid_until`, `problems` (422 if the UTN cannot be resubmitted) |
+| | `POST /v1/provider/resubmission/lookup` (body: `utn`) | Resubmission: previous case number, physician, member, `earliest_date_of_service`, `valid_until`, `problems` (422 if the UTN cannot be resubmitted) |
 | | `POST /v1/provider/eligibility/provider` | Step 1 (body: `facility_npi`, `physician_npi`, **`part_type` A/B**, `place_of_service`, `date_of_service`, optional `previous_utn` for a resubmission) |
 | | `POST /v1/provider/eligibility/member` | Step 2 |
 | | `POST /v1/provider/documents` | Step 4 upload (multipart `file`) |
@@ -1487,7 +1488,7 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 | **MAC** | Medicare Administrative Contractor (the regional processor named on an enrollment) |
 | **Affirm / Non-affirm / Dismissal** | Approved / not approved / closed without a clinical decision |
 | **UTN** | Unique Tracking Number issued for an affirm or non-affirm decision. The UTN of a non-affirmed case is what a provider quotes to resubmit |
-| **Resubmission** | A new case of request type Resubmission that challenges a non-affirm decision by its UTN: same facility, physician and member; date of service = the day after the challenged case was created; allowed until 15 days after that day; one challenge per UTN (a further challenge uses the resubmission's own UTN) |
+| **Resubmission** | A new case of request type Resubmission that challenges a non-affirm decision by its UTN: same facility, physician and member; date of service no earlier than the day after the challenged case was created (later dates allowed); allowed until 15 days after that day; one challenge per UTN (a further challenge uses the resubmission's own UTN) |
 | **Review due date (SLA)** | The date a review is due, set from the priority when the case is created: standard 3 days, expedited 2 days (low 14, not offered in the wizard) |
 | **Dimension / fact table** | Reference data describing who/what vs the central record (`case_metadata`) that points to it |
 | **Facility request** | A public ask to join as a facility. Creates nothing until an admin approves; approval creates the facility, its first login and its enrollments |

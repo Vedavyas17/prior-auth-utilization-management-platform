@@ -204,8 +204,8 @@ def check_member(
     response_model=ResubmissionLookupOut,
     summary="Resubmission: look up the non-affirmed case a UTN belongs to",
     description=(
-        "Give the UTN from a non-affirm letter. Returns the physician and member of that case and the date of "
-        "service a resubmission must use (the day after that case was created). `problems` says why a "
+        "Give the UTN from a non-affirm letter. Returns the physician and member of that case and the earliest date "
+        "of service a resubmission may use (the day after that case was created). `problems` says why a "
         "resubmission cannot be filed right now (window closed, already challenged). An unknown UTN, a UTN of "
         "another facility, a case that is not non-affirmed, or one whose letters were not sent are all 422."
     ),
@@ -222,12 +222,12 @@ def lookup_resubmission(
     meta = resolved.previous.meta
     return ResubmissionLookupOut(
         previous_case_number=resolved.previous.case_number,
-        previous_case_created=resolved.required_date_of_service - timedelta(days=1),
+        previous_case_created=resolved.earliest_date_of_service - timedelta(days=1),
         physician_npi=meta.physician.npi,
         physician_name=meta.physician.full_name,
         member_number=meta.member.member_number,
         member_name=meta.member.full_name,
-        required_date_of_service=resolved.required_date_of_service,
+        earliest_date_of_service=resolved.earliest_date_of_service,
         valid_until=resolved.valid_until,
         problems=problems,
     )

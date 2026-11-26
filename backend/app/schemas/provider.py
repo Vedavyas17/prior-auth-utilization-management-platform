@@ -42,7 +42,7 @@ class ProviderEligibilityIn(BaseModel):
         default=None,
         max_length=40,
         description="Resubmission only: the UTN of the non-affirmed case being challenged. The date of service must "
-        "then be the day after that case was created (the 'today or later' rule does not apply).",
+        "then be on or after the day after that case was created (the 'today or later' rule does not apply).",
     )
 
 
@@ -163,7 +163,7 @@ class CreateCaseIn(BaseModel):
     request_type: Literal["Initial", "Resubmission"] = Field(
         default="Initial",
         description="Initial (default), or Resubmission to challenge a non-affirm decision: then `previous_utn` is "
-        "required and the date of service is the day after the challenged case was created.",
+        "required and the date of service is on or after the day after the challenged case was created.",
     )
     previous_utn: str | None = Field(
         default=None, max_length=40, description="Resubmission only: the UTN of the non-affirmed case being challenged."
@@ -185,7 +185,9 @@ class ResubmissionLookupOut(BaseModel):
     physician_name: str
     member_number: str
     member_name: str
-    required_date_of_service: date = Field(description="The day after the challenged case was created.")
+    earliest_date_of_service: date = Field(
+        description="The day after the challenged case was created: the first date of service that may be chosen."
+    )
     valid_until: date = Field(description="Last day this UTN can be used for a resubmission.")
     problems: list[ErrorDetail] = Field(description="Why a resubmission cannot be filed right now, if it cannot.")
 

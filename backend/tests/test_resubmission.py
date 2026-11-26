@@ -86,13 +86,24 @@ def test_a_second_challenge_uses_the_first_resubmissions_utn_not_the_initial_one
 
 
 # ============================================================================ what is refused, and exactly why
-def test_the_date_of_service_must_be_the_day_after_the_challenged_case_was_created(client, auth):
+def test_the_date_of_service_starts_the_day_after_the_challenged_case_was_created(client, auth):
     _, utn = non_affirmed(client, auth)
-    for wrong in ("2026-11-25", "2026-11-27", "2026-12-15"):
-        r = provider_check(client, auth, date_of_service=wrong, previous_utn=utn)
-        assert r.json()["eligible"] is False and reason_codes(r) == ["RESUBMISSION_DATE_OF_SERVICE"], wrong
+    for too_early in ("2026-11-25", "2026-11-20"):
+        r = provider_check(client, auth, date_of_service=too_early, previous_utn=utn)
+        assert r.json()["eligible"] is False and reason_codes(r) == ["RESUBMISSION_DATE_OF_SERVICE"], too_early
         assert DAY_AFTER in r.json()["reasons"][0]["fix"]
-    assert provider_check(client, auth, date_of_service=DAY_AFTER, previous_utn=utn).json()["eligible"] is True
+    for fine in (DAY_AFTER, "2026-11-27", "2026-12-15", "2027-06-01"):  # the day after, or any later date
+        assert provider_check(client, auth, date_of_service=fine, previous_utn=utn).json()["eligible"] is True, fine
+    assert (
+        provider_check(client, auth, date_of_service="2028-01-01", previous_utn=utn).json()["eligible"] is False
+    )  # >12 months
+
+
+def test_a_resubmission_can_be_dated_after_the_first_possible_day(client, auth):
+    _, utn = non_affirmed(client, auth)
+    r = resubmit(client, auth, utn, dos="2026-12-15")
+    assert r.status_code == 201, r.text
+    assert r.json()["date_of_service"] == "2026-12-15" and r.json()["request_type"] == "Resubmission"
 
 
 def test_an_unknown_unsent_affirmed_or_foreign_utn_is_simply_not_found(client, auth):
@@ -162,7 +173,7 @@ def test_the_lookup_returns_the_details_to_fill_in(client, auth):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["previous_case_number"] == first["case_number"]
-    assert body["required_date_of_service"] == DAY_AFTER and body["valid_until"] == "2026-12-10"
+    assert body["earliest_date_of_service"] == DAY_AFTER and body["valid_until"] == "2026-12-10"
     assert body["member_name"] == "Alice M Whitaker" and body["physician_name"].endswith("Hartwell")
     assert body["problems"] == []
     missing = client.post(

@@ -5,7 +5,8 @@ of that case.
 It must be:
 
 * the same facility, physician and member as the case it challenges;
-* dated **the day after the challenged case was created** (not the original date of service);
+* dated **on or after the day after the challenged case was created** (not the original date of service), as late
+  as any date of service may be (12 months ahead);
 * filed within `resubmission_window_days` (15) of the challenged case's creation day;
 * filed once per UTN: if the resubmission is non-affirmed too, the next challenge uses THAT case's UTN.
 
@@ -30,7 +31,7 @@ from app.models.enums import CaseStatus
 @dataclass(frozen=True)
 class Resolved:
     previous: Case
-    required_date_of_service: date  # the day after the previous case was created
+    earliest_date_of_service: date  # the day after the previous case was created: the first date that may be chosen
     valid_until: date  # last day the UTN can be used
 
 
@@ -77,7 +78,7 @@ def resolve(
     created_on = previous.created_at.astimezone(zone).date()
     resolved = Resolved(
         previous=previous,
-        required_date_of_service=created_on + timedelta(days=1),
+        earliest_date_of_service=created_on + timedelta(days=1),
         valid_until=created_on + timedelta(days=settings.resubmission_window_days),
     )
     errors: list[ErrorDetail] = []
@@ -124,14 +125,14 @@ def resolve(
                 "Use the member of the case you are challenging.",
             )
         )
-    if date_of_service is not None and date_of_service != resolved.required_date_of_service:
+    if date_of_service is not None and date_of_service < resolved.earliest_date_of_service:
         errors.append(
             _err(
                 ErrorCode.RESUBMISSION_DATE_OF_SERVICE,
                 "date_of_service",
-                f"The date of service of a resubmission is the day after case {previous.case_number} was created: "
-                f"{resolved.required_date_of_service}.",
-                f"Use {resolved.required_date_of_service}.",
+                f"The date of service of a resubmission cannot be before the day after case {previous.case_number} "
+                f"was created: {resolved.earliest_date_of_service}.",
+                f"Use {resolved.earliest_date_of_service} or a later date.",
             )
         )
     return resolved, errors

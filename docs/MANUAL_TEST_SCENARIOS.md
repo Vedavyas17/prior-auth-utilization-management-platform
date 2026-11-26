@@ -142,7 +142,7 @@ Sign in as `facility1.frontdesk` unless stated. Default date of service is today
 | W14 | FACILITY-2: PHYSICIAN-2B, Part B | Physician red: "it does not cover the date of service" (expired) | ☐ |
 | W15 | FACILITY-2: PHYSICIAN-2C, Part B | Eligible (the missing fax matters later) | ☐ |
 | W16 | FACILITY-2's "today": compare the date picker's minimum with your own clock late in the evening | It is Hawaii's calendar date, not yours | ☐ |
-| W17 | Step 1 starts with **Request type**: Initial or Resubmission. Pick Resubmission | A "UTN of the non-affirmed case" box and a **Look up** button appear; the date picker is replaced by the fixed date after a lookup (rows RS1 to RS10 in section 14) | ☐ |
+| W17 | Step 1 starts with **Request type**: Initial or Resubmission. Pick Resubmission | A "UTN of the non-affirmed case" box and a **Look up** button appear; after a lookup the date picker starts at the earliest allowed date, which is pre-filled (rows RS1 to RS10 in section 14) | ☐ |
 
 ---
 
@@ -333,14 +333,15 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 | U3 | Place of service **code**: office 11, hospital outpatient 22 | Shown on the details page (PA-1000: 11; PA-1002: 22) | ☐ |
 | U4 | Admin details: "Record version" | `v1` at submission, `v2` after assign/claim, `v3` after the decision; "In review since" appears once a reviewer holds it | ☐ |
 | U5 | Procedure table | Modifier column (blank unless set); per-line **decision date** after the decision | ☐ |
-| RS1 | FACILITY-2, PA-1001 non-affirm with **letters sent**: new request, step 1, **Request type: Resubmission**, paste PA-1001's UTN, **Look up** | Physician NPI filled in; date of service fixed (read-only) to the **day after PA-1001 was created**; PA-1001 and a "valid until" date (creation day + 15) shown | ☐ |
+| RS1 | FACILITY-2, PA-1001 non-affirm with **letters sent**: new request, step 1, **Request type: Resubmission**, paste PA-1001's UTN, **Look up** | Physician NPI filled in; date of service pre-filled with the **day after PA-1001 was created** (the earliest allowed date; editable, picker starts there); PA-1001 and a "valid until" date (creation day + 15) shown | ☐ |
 | RS2 | Finish it: step 2 MEMBER 2A again, step 3 CPT 64483, step 4 PDF, **Create case** | Created, with no duplicate warning. Case page: Request type **Resubmission**, "resubmission of PA-1001" | ☐ |
-| RS3 | A resubmission whose date of service has already passed (move the clock a few days forward, still within 15 days) | Accepted: the not-in-the-past rule is waived. Not testable without moving the clock; see `test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed` | ☐ |
-| RS4 | Swagger, step 1 with `previous_utn` and a different date of service | 422 `RESUBMISSION_DATE_OF_SERVICE`, naming the required day | ☐ |
+| RS3 | A resubmission whose earliest date of service has already passed (move the clock a few days forward, still within 15 days) | Accepted: the not-in-the-past rule is waived. Not testable without moving the clock; see `test_a_resubmission_may_be_filed_after_its_date_of_service_has_passed` | ☐ |
+| RS4 | Swagger, step 1 with `previous_utn` and a date of service **before** the day after PA-1001 was created | 422 `RESUBMISSION_DATE_OF_SERVICE`, naming the earliest allowed day | ☐ |
+| RS4b | Same call with a **later** date of service (for example 10 days after the earliest, within 12 months) | Accepted; the case keeps the chosen date | ☐ |
 | RS5 | Step 1 with another physician of FACILITY-2 (PHYSICIAN-2C); or step 2 with another member (MEMBER 2B) | `RESUBMISSION_DETAILS_MISMATCH` (physician_npi / member_number) | ☐ |
 | RS6 | Look up an unknown UTN, an affirmed case's UTN (PA-1003), another facility's UTN, an unsent non-affirm UTN | Always the same `RESUBMISSION_UTN_NOT_FOUND`; nothing is revealed | ☐ |
 | RS7 | Look up PA-1001's UTN again after RS2 | `RESUBMISSION_ALREADY_FILED`: use the UTN of the resubmission | ☐ |
-| RS8 | Chain: have the resubmission non-affirmed and its letters sent; look up PA-1001's UTN, then the resubmission's UTN | The first is refused (`RESUBMISSION_ALREADY_FILED`); the resubmission's UTN is accepted, with the day after the resubmission was created as date of service | ☐ |
+| RS8 | Chain: have the resubmission non-affirmed and its letters sent; look up PA-1001's UTN, then the resubmission's UTN | The first is refused (`RESUBMISSION_ALREADY_FILED`); the resubmission's UTN is accepted, with the day after the resubmission was created as the earliest date of service | ☐ |
 | RS9 | UTN age: creation day + 15 still works, + 16 gives `RESUBMISSION_WINDOW_CLOSED` | Needs the clock moved; otherwise `test_the_utn_expires_15_days_after_the_case_was_created` | ☐ |
 | RS10 | Swagger `POST /v1/provider/cases` with request type Resubmission and no UTN (or Initial with a UTN) | 422 `RESUBMISSION_UTN_REQUIRED` | ☐ |
 | U6 | Priority **expedited** on a new case | Due in about 2 days (red "overdue" appears if you wait or change the clock) | ☐ |

@@ -306,7 +306,7 @@ export type ResubmissionLookup = {
   physician_name: string;
   member_number: string;
   member_name: string;
-  required_date_of_service: string;
+  earliest_date_of_service: string;
   valid_until: string;
   problems: ErrorDetail[];
 };

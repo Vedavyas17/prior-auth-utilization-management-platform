@@ -138,14 +138,17 @@ export function Wizard({
   const maxDos = addMonths(today, 12);
   const isResub = requestType === "Resubmission";
   const found = isResub && lookup?.utn === utn.trim() ? lookup.result : undefined; // the lookup for the UTN now typed
-  // A resubmission's date of service is fixed: the day after the challenged case was created.
-  const dos = found ? found.required_date_of_service : dosInput || today;
+  // A resubmission's date of service starts the day after the challenged case was created (pre-filled, any later date).
+  const earliest = found ? found.earliest_date_of_service : isResub ? undefined : today;
+  const dos = dosInput || earliest || today;
   const dosProblem =
-    dos < today && !isResub
+    !isResub && dos < today
       ? `Back dates are not allowed. Today at your facility is ${today}; choose today or later.`
-      : dos > maxDos
-        ? `Too far ahead. The latest allowed date is ${maxDos} (12 months).`
-        : undefined;
+      : isResub && found && dos < found.earliest_date_of_service
+        ? `A resubmission cannot be dated before ${found.earliest_date_of_service}, the day after the challenged case was created.`
+        : dos > maxDos
+          ? `Too far ahead. The latest allowed date is ${maxDos} (12 months).`
+          : undefined;
 
   // A check is only valid for exactly the details it was run with. Edit anything and the result is stale: re-check.
   const previousUtn = isResub ? utn.trim() : undefined;
@@ -240,6 +243,7 @@ export function Wizard({
         body: { utn: utn.trim() },
       });
       setLookup({ utn: utn.trim(), result });
+      setDosInput("");
       setPhysicianNpi(result.physician_npi);
       setProvChecked(undefined);
       setMemChecked(undefined);
@@ -365,9 +369,9 @@ export function Wizard({
           {isResub && found && (
             <div className="hold">
               Challenging <strong>{found.previous_case_number}</strong> ({found.physician_name}, {found.member_name}).
-              The UTN can be used until {found.valid_until}. The date of service is fixed to{" "}
-              <strong>{found.required_date_of_service}</strong>, the day after that case was created. Use the same
-              physician and enter the same member in step 2.
+              The UTN can be used until {found.valid_until}. The date of service can be{" "}
+              <strong>{found.earliest_date_of_service}</strong> (the day after that case was created) or any later date.
+              Use the same physician and enter the same member in step 2.
               <Reasons items={found.problems} />
             </div>
           )}
@@ -419,9 +423,9 @@ export function Wizard({
               <input
                 type="date"
                 value={dos}
-                min={isResub ? undefined : today}
+                min={earliest}
                 max={maxDos}
-                disabled={!!found}
+                disabled={isResub && !found}
                 onChange={(e) => setDosInput(e.target.value)}
               />
             </label>
