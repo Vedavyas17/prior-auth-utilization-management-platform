@@ -1,6 +1,6 @@
 # Entity-relationship diagrams
 
-Generated from the live database by `make er-diagram`: **26 tables, 251 columns, 57 foreign keys**. Do not edit by hand; re-run the script after a migration.
+Generated from the live database by `make er-diagram`: **26 tables, 263 columns, 57 foreign keys**. Do not edit by hand; re-run the script after a migration.
 
 ## How to read it
 
@@ -156,6 +156,18 @@ erDiagram
         uuid last_updated_by FK "null"
         integer version
         varchar15 unique_id UK
+        text case_number
+        text facility_npi
+        text facility_name
+        text facility_medicare_id
+        text physician_npi
+        text physician_name
+        text physician_medicare_id
+        text member_number
+        text member_name
+        text requester_name
+        text submitted_by_name
+        text document_name
     }
     cases["cases · FACT"] {
         uuid id PK
@@ -647,6 +659,18 @@ erDiagram
         uuid last_updated_by FK "null"
         integer version
         varchar15 unique_id UK
+        text case_number
+        text facility_npi
+        text facility_name
+        text facility_medicare_id
+        text physician_npi
+        text physician_name
+        text physician_medicare_id
+        text member_number
+        text member_name
+        text requester_name
+        text submitted_by_name
+        text document_name
     }
     diagnosis_codes ||--o{ procedure_diagnosis_pairs : "diagnosis_code"
     procedure_codes ||--o{ case_procedures : "code"

@@ -3179,7 +3179,7 @@ Decision by procedure:
 <tr>
 <td><strong><code>case_metadata</code></strong></td>
 <td><strong>fact</strong></td>
-<td><strong>One FK to every dimension</strong>, <strong>Medicare part</strong>, evidence, assignment, decision, UTN, who/when, plus the extended metadata fields: <strong>place-of-service code (generated), in-review time, updated at / by, version</strong></td>
+<td><strong>One FK to every dimension</strong> plus the <strong>readable values behind them, stored on the row</strong> (case number, facility and physician NPI and name, their Medicare IDs, member MBI and name, requester, who submitted it, the PDF's file name; filled in by the database on insert and immutable), <strong>Medicare part</strong>, evidence, assignment, decision, UTN, who/when, plus the extended metadata fields: <strong>place-of-service code (generated), in-review time, updated at / by, version</strong></td>
 <td>create, claim/assign, decision</td>
 </tr>
 <tr>
