@@ -1435,7 +1435,7 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 
 ## 12. Automated tests, reset and troubleshooting
 
-`make test` runs **397 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
+`make test` runs **409 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -1445,16 +1445,19 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 | `test_review.py` | 19 | Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, view-only access for other reviewers, only the assigned reviewer decides, audit, workload |
 | `test_release.py` | 12 | Letters held, outcome hidden from provider/member, release, audit, one-time, DB rules |
 | `test_letters.py` | 16 | Tracking ids, fax outbox, dispatch, retries, no-fax-number, PDF downloads |
-| `test_visibility.py` | 13 | Who sees what, notes never reach members, document access, pagination |
-| `test_db_integrity.py` | 8 | Raw-SQL attacks on the guarantees ("affirmed by nobody", append-only tables) |
+| `test_visibility.py` | 12 | Who sees what, notes never reach members, document access, pagination |
+| `test_db_integrity.py` | 11 | Raw-SQL attacks on the guarantees ("affirmed by nobody", append-only tables) |
 | `test_diagnosis_and_duplicates.py` | 25 | Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, the 15-day window from the creation day after a decision, dismissals, held letters not leaked, precheck |
 | `test_case_fields.py` | 23 | Extended fields: priority and SLA due date, a case after a dismissal is a fresh Initial case, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields |
-| `test_resubmission.py` | 11 | Challenging a non-affirm by its UTN: day-after date of service (also in the past), 15-day UTN window, one challenge per UTN, chain through the resubmission's own UTN, same physician and member, unknown / unsent / affirmed / foreign UTNs all "not found", the lookup endpoint |
-| `test_case_details.py` | 13 | Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release) |
-| `test_auth.py` | 18 | Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password |
+| `test_resubmission.py` | 12 | Challenging a non-affirm by its UTN: day-after date of service (also in the past), 15-day UTN window, one challenge per UTN, chain through the resubmission's own UTN, same physician and member, unknown / unsent / affirmed / foreign UTNs all "not found", the lookup endpoint |
+| `test_case_details.py` | 17 | Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release) |
+| `test_auth.py` | 22 | Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password |
 | `test_registry.py` | 58 | A facility request that creates nothing until an admin approves (public endpoint, validation, duplicates, reject), admin drill-downs, facilities never seeing each other, physician request → facility approval → admin approval (and rejection with reason, no jumping the queue, only your own facility), member approved by facility or a physician with no admin, validation, duplicates without leaks, verification queue, a brand-new provider + physician + member completing the whole wizard, DB guards, append-only audit |
 | `test_concurrency.py` | 4 | Real simultaneous requests: one claim wins; one decision wins; **two submissions for the same patient + CPT cannot both succeed** |
-| `test_contract.py` | 35 | Every route has a permission; error catalogue matches the code; OpenAPI shape |
+| `test_contract.py` | 64 | Every route has a permission; error catalogue matches the code; OpenAPI shape |
+| `test_demo_dataset.py` | 25 | The default `make seed` cast really behaves as the README and walkthrough say: each demo person exercises one rule, through the real API |
+| `test_member_coverage.py` | 4 | Facility staff add coverage to their own members: overlap refused, other facilities 404, wrong roles 403, registry log |
+| `test_member_visibility.py` | 5 | Admins see a member only once a case exists: lists, detail, facility pages, support lookup, registry log |
 
 **Troubleshooting**
 

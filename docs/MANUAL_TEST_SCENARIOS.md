@@ -390,7 +390,7 @@ Get a token: `cd backend && .venv/bin/python -m scripts.mint_token admin1` (list
 
 | # | Run | You should see | ✔ |
 |---|---|---|---|
-| T1 | `make test` | **397 passed** (each run builds its own throwaway databases) | ☐ |
+| T1 | `make test` | **409 passed** (each run builds its own throwaway databases) | ☐ |
 | T2 | `make lint` | ruff, ESLint, Prettier and the TypeScript check all clean | ☐ |
 | T3 | `make reset` | A clean database with the demo dataset and **zero cases**; the next case you create is **PA-1000** | ☐ |
 | T4 | `make er-diagram` | `docs/ER_DIAGRAM.md` regenerated from the live schema | ☐ |

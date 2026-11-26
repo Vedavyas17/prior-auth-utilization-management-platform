@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Any
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -183,18 +182,3 @@ def build_timeline(case: Case, *, internal: bool) -> list[TimelineEvent]:
             )
         )
     return sorted(events, key=lambda e: e.at)
-
-
-class PersonRef(BaseModel):
-    name: str
-    npi: str | None = None
-    detail: str | None = None
-
-
-class EligibilitySnapshot(BaseModel):
-    provider: dict[str, Any] | None = None
-    member: dict[str, Any] | None = None
-
-
-def service_date(case: Case) -> date:
-    return case.meta.date_of_service

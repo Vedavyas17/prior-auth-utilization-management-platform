@@ -3421,7 +3421,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <p>Error codes and their fixes appear in the red error boxes in the UI and in every error response (<code>code</code>, <code>message</code>, <code>fix</code>, <code>tracking_id</code>).</p>
 <hr />
 <h2 id="12-automated-tests-reset-and-troubleshooting">12. Automated tests, reset and troubleshooting</h2>
-<p><code>make test</code> runs <strong>397 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
+<p><code>make test</code> runs <strong>409 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
 <table>
 <thead>
 <tr>
@@ -3463,12 +3463,12 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td><code>test_visibility.py</code></td>
-<td>13</td>
+<td>12</td>
 <td>Who sees what, notes never reach members, document access, pagination</td>
 </tr>
 <tr>
 <td><code>test_db_integrity.py</code></td>
-<td>8</td>
+<td>11</td>
 <td>Raw-SQL attacks on the guarantees ("affirmed by nobody", append-only tables)</td>
 </tr>
 <tr>
@@ -3483,17 +3483,17 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td><code>test_resubmission.py</code></td>
-<td>11</td>
+<td>12</td>
 <td>Challenging a non-affirm by its UTN: day-after date of service (also in the past), 15-day UTN window, one challenge per UTN, chain through the resubmission's own UTN, same physician and member, unknown / unsent / affirmed / foreign UTNs all "not found", the lookup endpoint</td>
 </tr>
 <tr>
 <td><code>test_case_details.py</code></td>
-<td>13</td>
+<td>17</td>
 <td>Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release)</td>
 </tr>
 <tr>
 <td><code>test_auth.py</code></td>
-<td>18</td>
+<td>22</td>
 <td>Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password</td>
 </tr>
 <tr>
@@ -3508,8 +3508,23 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td><code>test_contract.py</code></td>
-<td>35</td>
+<td>64</td>
 <td>Every route has a permission; error catalogue matches the code; OpenAPI shape</td>
+</tr>
+<tr>
+<td><code>test_demo_dataset.py</code></td>
+<td>25</td>
+<td>The default <code>make seed</code> cast really behaves as the README and walkthrough say: each demo person exercises one rule, through the real API</td>
+</tr>
+<tr>
+<td><code>test_member_coverage.py</code></td>
+<td>4</td>
+<td>Facility staff add coverage to their own members: overlap refused, other facilities 404, wrong roles 403, registry log</td>
+</tr>
+<tr>
+<td><code>test_member_visibility.py</code></td>
+<td>5</td>
+<td>Admins see a member only once a case exists: lists, detail, facility pages, support lookup, registry log</td>
 </tr>
 </tbody>
 </table>

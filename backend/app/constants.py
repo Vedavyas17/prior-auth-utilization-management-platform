@@ -9,7 +9,7 @@ variables). Business enums (statuses, roles, parts) live in `app.models.enums`; 
 import re
 from datetime import timedelta
 
-from app.models.enums import CaseStatus, DismissalReason, PlaceOfService
+from app.models.enums import DismissalReason, PlaceOfService
 
 # ---------------------------------------------------------------------------------------------------- organisation
 ORGANISATION = "Oxbridge Health - Utilization Management"
@@ -61,7 +61,6 @@ SERVICE_END_MAX_MONTHS_AFTER_START = 12
 
 # The admin's case folders. "unassigned" and "open" are both still ready_for_review; "all" is everything.
 CASE_FOLDERS = ("unassigned", "open", "affirm", "non_affirm", "dismissal", "all")
-CLOSED_STATUSES = frozenset({CaseStatus.AFFIRM, CaseStatus.NON_AFFIRM, CaseStatus.DISMISSAL})
 
 DISMISSAL_LABELS = {
     DismissalReason.DUPLICATE_REQUEST: "This request duplicates another request already on file.",

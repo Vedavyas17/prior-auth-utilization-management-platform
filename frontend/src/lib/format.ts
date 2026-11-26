@@ -10,12 +10,6 @@ export const today = () => new Intl.DateTimeFormat("en-CA").format(new Date());
 /** Today's calendar date in the FACILITY's own time zone (a Honolulu office's "today" is not the browser's). */
 export const todayIn = (tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
 
-export const addDays = (iso: string, n: number) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-
 export const addMonths = (iso: string, n: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + n);
