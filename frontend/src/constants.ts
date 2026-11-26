@@ -11,6 +11,7 @@ export const SESSION_STORAGE_KEY = "pa.session";
 
 export const STATUS_LABEL: Record<string, string> = {
   ready_for_review: "Ready for review",
+  in_review: "In review",
   affirm: "Affirm",
   non_affirm: "Non-affirm",
   dismissal: "Dismissal",

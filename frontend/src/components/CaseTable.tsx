@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { type Case } from "../api/types";
-import { Badge, PriorityBadge } from "./badges";
+import { Badge, PriorityBadge, shownStatus } from "./badges";
 import { Empty } from "./ui";
 
 export function CaseTable({
@@ -48,7 +48,7 @@ export function CaseTable({
               <td>{c.procedures.map((p) => p.code).join(", ")}</td>
               <td className="nowrap">{c.date_of_service}</td>
               <td>
-                <Badge v={c.status} />
+                <Badge v={shownStatus(c)} />
               </td>
               {columns.includes("due") && (
                 <td>

@@ -5,7 +5,7 @@ import { type ReactNode } from "react";
 
 import { type Case } from "../api/types";
 import { fmt, words } from "../lib/format";
-import { Badge, PriorityBadge } from "./badges";
+import { Badge, PriorityBadge, shownStatus } from "./badges";
 import { DueCell } from "./CaseTable";
 import { PdfButton } from "./letters";
 import { Card } from "./ui";
@@ -168,7 +168,7 @@ export function CaseFacts({ c }: { c: Case }) {
       <Card title="Review and decision" icon={<FileText size={17} />}>
         <div className="facts">
           <Fact label="Status">
-            <Badge v={c.status} />
+            <Badge v={shownStatus(c)} />
           </Fact>
           <Fact label="Final decision">
             {decided ? (
@@ -283,7 +283,7 @@ export function CaseDetailPage({
       </div>
       <div className="detail-head">
         <h1>{c.case_number}</h1>
-        <Badge v={c.status} />
+        <Badge v={shownStatus(c)} />
         {c.utn && <code>UTN {c.utn}</code>}
         <span className="muted">{c.case_name}</span>
       </div>

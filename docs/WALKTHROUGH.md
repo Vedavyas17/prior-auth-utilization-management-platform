@@ -111,7 +111,7 @@ flowchart LR
 
 ### 1.2 Case lifecycle
 
-A case has exactly four statuses. Assignment and letter release are *not* statuses; they are extra facts about a `ready_for_review` or decided case.
+A case has exactly four statuses. Assignment and letter release are *not* statuses; they are extra facts about a `ready_for_review` or decided case. The admin and reviewer screens show a `ready_for_review` case that a reviewer holds as **In review**; providers keep seeing *Ready for review* until the letters are sent.
 
 ```mermaid
 stateDiagram-v2
@@ -815,7 +815,7 @@ Backend: `GET /v1/reviewer/queue`, `GET /v1/reviewer/cases` (add `?scope=all` fo
 `… WHERE assigned_reviewer_id IS NULL AND decision IS NULL`. If two reviewers click at the same instant, the database lets exactly one
 row change, so only one wins.
 
-**Stored:** `case_metadata.assigned_reviewer_id = you`, `assigned_by = you`, `assigned_at = now`; `audit_events` row `claimed`. Status stays `ready_for_review`.
+**Stored:** `case_metadata.assigned_reviewer_id = you`, `assigned_by = you`, `assigned_at = now`; `audit_events` row `claimed`. Status stays `ready_for_review` in the database; the screens show it as **In review**.
 
 | # | Try this | Expected |
 |---|---|---|
@@ -929,7 +929,7 @@ The **Cases** tab is organised into **folders** (sub-tabs, each with a live coun
 | Folder | What is in it |
 |---|---|
 | **Unassigned** | *Ready for review* and no reviewer yet. This is where every new case starts. |
-| **Open** | Still *ready for review*, but a reviewer has it (assigned by you, or claimed from the queue). |
+| **Open** | Shown as **In review**: a reviewer has it (assigned by you, or claimed from the queue) and has not decided it yet. |
 | **Affirmed** · **Non-affirmed** · **Dismissed** | The closed cases, one folder per final decision. |
 | **All cases** | The superset of the five folders above. |
 
@@ -1024,6 +1024,8 @@ flowchart TD
 
 Every state change writes one row: **when, who (name and role), what, details**. Backend: `GET /v1/admin/cases/{id}/audit-trail`. The table is **append-only**: the database blocks update,
 delete and truncate.
+
+The **What** column shows the action and the status change: `claimed` and `assigned` read *Ready for review → In review*, `reassigned` reads *In review → In review*, and a decision reads *Ready for review → Affirm* (or Non-affirm, Dismissal).
 
 | Action | Written when | Details include |
 |---|---|---|

@@ -186,7 +186,7 @@ The wizard's default date of service is today + 21 days.</p>
   API -.-&gt;|&quot;later: real fax provider&quot;| FAX[&quot;Fax&quot;]
 </pre>
 <h3 id="12-case-lifecycle">1.2 Case lifecycle</h3>
-<p>A case has exactly four statuses. Assignment and letter release are <em>not</em> statuses; they are extra facts about a <code>ready_for_review</code> or decided case.</p>
+<p>A case has exactly four statuses. Assignment and letter release are <em>not</em> statuses; they are extra facts about a <code>ready_for_review</code> or decided case. The admin and reviewer screens show a <code>ready_for_review</code> case that a reviewer holds as <strong>In review</strong>; providers keep seeing <em>Ready for review</em> until the letters are sent.</p>
 <pre class="mermaid">stateDiagram-v2
   [*] --&gt; ready_for_review: provider creates case (wizard steps 1-4)
   state ready_for_review {
@@ -1895,7 +1895,7 @@ Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code
 <p><strong>Click:</strong> <em>Claim this case</em> on an unassigned case. <strong>Backend:</strong> <code>POST /v1/reviewer/cases/{id}/claim</code> runs <strong>one conditional UPDATE</strong>:
 <code>… WHERE assigned_reviewer_id IS NULL AND decision IS NULL</code>. If two reviewers click at the same instant, the database lets exactly one
 row change, so only one wins.</p>
-<p><strong>Stored:</strong> <code>case_metadata.assigned_reviewer_id = you</code>, <code>assigned_by = you</code>, <code>assigned_at = now</code>; <code>audit_events</code> row <code>claimed</code>. Status stays <code>ready_for_review</code>.</p>
+<p><strong>Stored:</strong> <code>case_metadata.assigned_reviewer_id = you</code>, <code>assigned_by = you</code>, <code>assigned_at = now</code>; <code>audit_events</code> row <code>claimed</code>. Status stays <code>ready_for_review</code> in the database; the screens show it as <strong>In review</strong>.</p>
 <table>
 <thead>
 <tr>
@@ -2141,7 +2141,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </tr>
 <tr>
 <td><strong>Open</strong></td>
-<td>Still <em>ready for review</em>, but a reviewer has it (assigned by you, or claimed from the queue).</td>
+<td>Shown as <strong>In review</strong>: a reviewer has it (assigned by you, or claimed from the queue) and has not decided it yet.</td>
 </tr>
 <tr>
 <td><strong>Affirmed</strong> · <strong>Non-affirmed</strong> · <strong>Dismissed</strong></td>
@@ -2380,6 +2380,7 @@ reviewer must be an active reviewer; reject if already theirs (any other active 
 <h3 id="55-audit-trail-bottom-of-the-case-detail">5.5 Audit trail (bottom of the case detail)</h3>
 <p>Every state change writes one row: <strong>when, who (name and role), what, details</strong>. Backend: <code>GET /v1/admin/cases/{id}/audit-trail</code>. The table is <strong>append-only</strong>: the database blocks update,
 delete and truncate.</p>
+<p>The <strong>What</strong> column shows the action and the status change: <code>claimed</code> and <code>assigned</code> read <em>Ready for review → In review</em>, <code>reassigned</code> reads <em>In review → In review</em>, and a decision reads <em>Ready for review → Affirm</em> (or Non-affirm, Dismissal).</p>
 <table>
 <thead>
 <tr>
