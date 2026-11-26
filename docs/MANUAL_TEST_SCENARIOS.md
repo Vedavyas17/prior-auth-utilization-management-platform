@@ -16,9 +16,9 @@ Password for **every** account: `oXbRiDgEhEaLtH@26`
 | Portal | Username | Name | What it is for |
 |---|---|---|---|
 | Admin | `admin1`, `admin2` | ADMIN-1, ADMIN-2 | Two admins who see the same data |
-| Reviewer | `reviewer1` | REVIEWER-1 | No conflicts: can review anything |
-| Reviewer | `reviewer2` | REVIEWER-2 | **Treats MEMBER-1A**: must never see or decide that patient's cases |
-| Reviewer | `reviewer3` | REVIEWER-3 | **Treats MEMBER-2A** |
+| Reviewer | `reviewer1` | REVIEWER-1 | Any reviewer: no link to patients, physicians or facilities |
+| Reviewer | `reviewer2` | REVIEWER-2 | Same as REVIEWER-1; used as the "other reviewer" in the view-only and reassign tests |
+| Reviewer | `reviewer3` | REVIEWER-3 | Same as REVIEWER-1 |
 | Provider (FACILITY-1) | `facility1.frontdesk`, `facility1.billing` | FACILITY-1 front desk / billing | Two logins of one facility see the same data |
 | Provider (FACILITY-2) | `facility2.frontdesk` | FACILITY-2 front desk | |
 
@@ -33,10 +33,10 @@ Password for **every** account: `oXbRiDgEhEaLtH@26`
 
 | Member (type number, first name, last name, date of birth) | Facility | Coverage |
 |---|---|---|
-| `1C34A56EH78`, MEMBER, 1A, 1948-03-14 | FACILITY-1 | Active (treated by REVIEWER-2) |
+| `1C34A56EH78`, MEMBER, 1A, 1948-03-14 | FACILITY-1 | Active |
 | `2K45M67NP89`, MEMBER, 1B, 1951-09-02 | FACILITY-1 | Ends in **two months** |
 | `3T56V78WX90`, MEMBER, 1C, 1944-11-30 | FACILITY-1 | **None on file** |
-| `4F67G89HJ01`, MEMBER, 2A, 1953-04-17 | FACILITY-2 | Active (treated by REVIEWER-3) |
+| `4F67G89HJ01`, MEMBER, 2A, 1953-04-17 | FACILITY-2 | Active |
 | `5Y78A90CD12`, MEMBER, 2B, 1957-06-21 | FACILITY-2 | **Expired** three months ago |
 | `6N89P01QR23`, MEMBER, 2C, 1949-01-08 | FACILITY-2 | **Starts in four months** |
 
@@ -241,24 +241,24 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 | A7 | The **Priority / due** column | PA-1001 shows *expedited* due in about 2 days; the others *standard* in about 7 days | ☐ |
 | A8 | Open **PA-1002** > assign to REVIEWER-1 with the reason `balance load` | Back in the list (**All cases** link): PA-1002 left **Unassigned** (now 3) and is in **Open** with REVIEWER-1; version goes up; the timeline shows "Assigned to reviewer" | ☐ |
 | A9 | Assign without a reason | Button stays disabled | ☐ |
-| A10 | Try to assign **PA-1000** (MEMBER-1A) to **REVIEWER-2**, who treats that patient | Refused: that reviewer treats the patient | ☐ |
-| A11 | **Reassign** PA-1002 to REVIEWER-3 with a reason, then back to REVIEWER-1 | Allowed (before a decision); the audit trail shows *reassigned* with from and to | ☐ |
+| A10 | In the **assign** card of PA-1002 pick **REVIEWER-2** (any reviewer is in the list) with a reason | Allowed: there is no reviewer-patient restriction. The audit trail shows *reassigned* from REVIEWER-1 to REVIEWER-2 | ☐ |
+| A11 | **Reassign** PA-1002 to REVIEWER-3 with a reason, then back to REVIEWER-1 (end state: REVIEWER-1) | Allowed (before a decision); the audit trail shows *reassigned* with from and to | ☐ |
 | A12 | Overview tab | Counters: waiting for assignment, letters ready, items to verify, total; the reviewer workload table; "Needs your attention" rows jump to the right place | ☐ |
 | A13 | Admin's own details page for PA-1000 | Everything in the provider view plus *assigned by*, the assign card, **Audit trail**, **Eligibility evidence** | ☐ |
 
 ---
 
-## 10. Reviewer: claim, conflict and decisions
+## 10. Reviewer: claim, who can decide, and decisions
 
 | # | Do this | You should see | ✔ |
 |---|---|---|---|
-| V1 | `reviewer2` > **Queue** | PA-1001 and PA-1003 (MEMBER-2A) appear; **PA-1000 is not listed** (REVIEWER-2 treats MEMBER-1A) although it is unassigned. The filter choices never include that patient's physician/facility through that case | ☐ |
-| V2 | In Swagger, REVIEWER-2's token on `POST /v1/reviewer/cases/{PA-1000 id}/claim` | Refused (conflict of interest / not found) | ☐ |
-| V3 | `reviewer3` > Queue | PA-1000 is there; **PA-1001 and PA-1003 are not** (REVIEWER-3 treats MEMBER-2A) | ☐ |
+| V1 | `reviewer2` > **Queue**, then `reviewer3` > **Queue** | **Every** unassigned, undecided case is listed for each of them: PA-1000, PA-1001, PA-1003 (PA-1002 is assigned to REVIEWER-1 so it is not in a Queue). No reviewer is hidden from any patient | ☐ |
+| V2 | `reviewer2` > **All cases** tab > open **PA-1002** (assigned to REVIEWER-1) | The case opens read-only (details, PDF). There is no decision panel; the page says "Assigned to REVIEWER-1; you can view it but only they can decide it" | ☐ |
+| V3 | In Swagger, REVIEWER-2's token: `POST /v1/reviewer/cases/{PA-1002 id}/decision` (any valid body), then `POST .../claim` on the same case | The decision is refused with **403 `CASE_ASSIGNED_TO_ANOTHER_REVIEWER`** ("This case is assigned to another reviewer. Only they can decide it; ask an admin to reassign it."). The claim is refused with **409 `CASE_NOT_AVAILABLE`** | ☐ |
 | V4 | `reviewer1` > **Queue** > use the **physician**, **facility** and search filters | The list narrows. **My cases** shows only cases assigned to REVIEWER-1 (PA-1002 so far) | ☐ |
 | V5 | REVIEWER-1: open PA-1001 > **Claim this case** | The case moves to **My cases**; the decision panel appears. In admin it is now **Open** | ☐ |
 | V6 | Two browsers: REVIEWER-1 and REVIEWER-3 both open the same unclaimed case; both click Claim | Exactly **one** wins; the other sees "That case is no longer available to you" and the lists refresh | ☐ |
-| V7 | REVIEWER-1 opens **PA-1002** (assigned to them) | The decision panel is visible. As REVIEWER-3 the case is not in any list and opening it by id in Swagger gives **404** | ☐ |
+| V7 | Admin reassigns **PA-1002** to REVIEWER-2 (with a reason). Then check both reviewers | REVIEWER-2 now sees PA-1002 under **My cases** with the decision panel. REVIEWER-1 can still open it (via **All cases**) but sees no decision panel, and a decision attempt returns **403 `CASE_ASSIGNED_TO_ANOTHER_REVIEWER`**. Reassign it back to REVIEWER-1 before V10 | ☐ |
 | V8 | REVIEWER-1: **Queue** > PA-1000 > **Claim this case** > **Affirm** > Submit final decision | Status **Affirm** with a **UTN**; both letters are generated but **held**; the page says "Letters are on hold until an admin approves sending them" | ☐ |
 | V9 | PA-1001 (claimed) > **Non-affirm**: mark a line Non-affirm and leave its reason empty | Refused: every non-affirmed line needs a reason | ☐ |
 | V9b | Same case: set every line to Affirm and choose Non-affirm | Refused: at least one line must be non-affirmed. Then non-affirm a line **with** a reason and submit: status **Non-affirm**, a UTN, per-line decisions | ☐ |
@@ -267,6 +267,8 @@ Sign in as `admin1`, **Cases** tab. (Do not assign PA-1000 here: section 10 uses
 | V12 | REVIEWER-1 claims PA-1003 from the Queue and **Affirms** it | Same as V8 | ☐ |
 | V13 | REVIEWER-1's detail page for a decided case | Clinical note, assignment (who/when), decided by, both letters, timeline: submitted, claimed, decision | ☐ |
 | V14 | Admin > Cases now | Folders: Unassigned (0), Open (0), **Affirmed (2)**, **Non-affirmed (1)**, **Dismissed (1)**, All (4). Each decided case is in exactly one folder | ☐ |
+| V15 | In Swagger, REVIEWER-2's token on **PA-1003** while it is still unclaimed (do this before V12): `POST /v1/reviewer/cases/{id}/decision` | **409 `CASE_NOT_ASSIGNED`** (claim it first) | ☐ |
+| V16 | `reviewer1` > **All cases** tab | Every case of every reviewer, including decided ones, read-only. Only cases assigned to REVIEWER-1 show a decision panel when opened; `GET /v1/reviewer/cases?scope=all` returns the same list and `GET /v1/reviewer/cases` only REVIEWER-1's own | ☐ |
 
 ---
 
@@ -372,7 +374,7 @@ Get a token: `cd backend && .venv/bin/python -m scripts.mint_token admin1` (list
 
 | # | Run | You should see | ✔ |
 |---|---|---|---|
-| T1 | `make test` | **380 passed** (each run builds its own throwaway databases) | ☐ |
+| T1 | `make test` | **384 passed** (each run builds its own throwaway databases) | ☐ |
 | T2 | `make lint` | ruff, ESLint, Prettier and the TypeScript check all clean | ☐ |
 | T3 | `make reset` | A clean database with the demo dataset and **zero cases**; the next case you create is **PA-1000** | ☐ |
 | T4 | `make er-diagram` | `docs/ER_DIAGRAM.md` regenerated from the live schema | ☐ |

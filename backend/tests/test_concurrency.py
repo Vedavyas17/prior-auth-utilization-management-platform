@@ -126,7 +126,7 @@ def test_two_reviewers_deciding_the_same_case_cannot_both_win(world):
     app, seeded, settings = world
     h = lambda key: _headers(settings, seeded, key)  # noqa: E731
     with TestClient(app) as client:
-        case_id = _create_case(client, h("office_pine_tree"), ALICE | {})  # Alice: Dr. Nair treats her, Lee does not
+        case_id = _create_case(client, h("office_pine_tree"), ALICE | {})
         client.post(f"/v1/reviewer/cases/{case_id}/claim", headers=h("reviewer_lee"))
         url = f"/v1/reviewer/cases/{case_id}/decision"
         results = _race(

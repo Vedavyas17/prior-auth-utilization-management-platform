@@ -48,8 +48,8 @@ export const PORTAL: Record<Portal, PortalInfo> = {
     icon: <ClipboardCheck size={22} />,
     blurb: "Pick up cases from the queue, review the clinical picture and decide: affirm, non-affirm or dismiss.",
     perks: [
-      "Your cases and the open queue, with filters",
-      "Patients you treat never appear",
+      "Your cases, the open queue and every case, with filters",
+      "Anyone can read a case; only its assigned reviewer decides",
       "Decisions are final and fully audited",
     ],
   },

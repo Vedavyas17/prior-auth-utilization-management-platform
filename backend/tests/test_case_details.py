@@ -104,10 +104,10 @@ def test_a_reviewer_can_filter_by_physician_and_only_sees_options_they_may_see(c
     assert client.get("/v1/reviewer/cases?status=affirm", headers=auth("reviewer_lee")).json()["total"] == 0
 
 
-def test_a_reviewer_never_gets_filter_options_for_patients_they_treat(client, auth):
-    created(client, auth)  # Alice, whom Dr. Nair treats
+def test_reviewers_get_filter_options_for_every_case(client, auth):
+    created(client, auth)
     opts = client.get("/v1/reviewer/filters", headers=auth("reviewer_nair")).json()
-    assert opts == {"physicians": [], "facilities": []}
+    assert len(opts["physicians"]) == 1 and len(opts["facilities"]) == 1
     assert client.get("/v1/reviewer/filters", headers=auth("office_pine_tree")).status_code == 403
 
 

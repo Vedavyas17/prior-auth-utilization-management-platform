@@ -15,7 +15,7 @@ backend and the database, and confirm that every feature works. Every section ha
 - [1. The big picture](#1-the-big-picture): portals, case lifecycle, end-to-end sequence, data model, who can do what
 - [2. Test data cheat sheet](#2-test-data-cheat-sheet): who to sign in as, facilities, physicians, members, codes, and the four cases the scenarios create
 - [3. Provider portal](#3-provider-portal): the 4-step wizard and the cases list
-- [4. Reviewer portal](#4-reviewer-portal): queue, claim, affirm / non-affirm / dismiss
+- [4. Reviewer portal](#4-reviewer-portal): queue, my cases, all cases (read-only), claim, affirm / non-affirm / dismiss
 - [5. Admin portal](#5-admin-portal): workload, assign, send letters, audit trail, faxes, support
 - [6. Members (inside the admin portal)](#6-members-inside-the-admin-portal)
 - [7. Letters, tracking IDs and fax](#7-letters-tracking-ids-and-fax)
@@ -68,7 +68,7 @@ While signed in there is no way to switch accounts: the browser's Back button st
 | Portal | Username | Person |
 |---|---|---|
 | Admin | `admin1` · `admin2` | ADMIN-1 · ADMIN-2 (both see the same data) |
-| Reviewer | `reviewer1` · `reviewer2` · `reviewer3` | REVIEWER-1 · REVIEWER-2 (treats MEMBER-1A) · REVIEWER-3 (treats MEMBER-2A) |
+| Reviewer | `reviewer1` · `reviewer2` · `reviewer3` | REVIEWER-1 · REVIEWER-2 · REVIEWER-3 (three reviewers, none linked to any patient, physician or facility) |
 | Provider: FACILITY-1 | `facility1.frontdesk` · `facility1.billing` | FACILITY-1 front desk · FACILITY-1 billing |
 | Provider: FACILITY-2 | `facility2.frontdesk` | FACILITY-2 front desk |
 
@@ -188,8 +188,6 @@ erDiagram
   facilities ||--o{ facility_patients : "treats"
   members ||--o{ facility_patients : "linked to"
   members ||--o{ coverages : "has"
-  users ||--o{ reviewer_patient_relationships : "reviewer treats"
-  members ||--o{ reviewer_patient_relationships : "patient"
   cases ||--|| case_metadata : "1 to 1 (the fact table)"
   case_metadata }o--|| facilities : "dimension"
   case_metadata }o--|| physicians : "dimension"
@@ -212,9 +210,10 @@ erDiagram
 | | Provider | Reviewer | Admin | Member (API only) |
 |---|---|---|---|---|
 | Run eligibility, create cases | **Yes** (own facility only) | | | |
-| See cases | Own facility's | Assigned to them + unassigned they may take (never patients they treat) | **All** | Own only |
+| See cases | Own facility's | Every unassigned case (Queue), their own, and every other case **read-only** | **All** | Own only |
 | See clinical note, diagnosis, PDF | Own (note not re-shown) | **Yes** | **Yes** | **Never** |
-| Claim / decide | | **Yes** | | |
+| Claim | | **Yes** (any unassigned case) | | |
+| Decide | | **Only the assigned reviewer** (others get 403) | | |
 | Assign / reassign | | | **Yes** | |
 | Send letters | | **No** (cannot approve own decision) | **Yes** | |
 | See outcome + letter | **After admin sends** | Always | Always | **After admin sends** (no clinical reasons) |
@@ -242,9 +241,9 @@ Password for all: `oXbRiDgEhEaLtH@26`. Usernames are in the table in section 0.
 | Provider | **FACILITY-1 front desk** (`facility1.frontdesk`) | Main test user. Facility: FACILITY-1 (New York, Part A and Part B) |
 | Provider | FACILITY-1 billing | Same facility, so sees the same data |
 | Provider | **FACILITY-2 front desk** (`facility2.frontdesk`) | Hawaii; a **Part B-only** facility |
-| Reviewer | **REVIEWER-1** | No conflicts: can review anything |
-| Reviewer | **REVIEWER-2** | **Treats MEMBER-1A** (cannot see or decide that patient's cases) |
-| Reviewer | REVIEWER-3 | Treats MEMBER-2A |
+| Reviewer | **REVIEWER-1** | Any reviewer: no link to patients, physicians or facilities |
+| Reviewer | **REVIEWER-2** | Same as REVIEWER-1; the "other reviewer" in the view-only and reassign tests |
+| Reviewer | REVIEWER-3 | Same as REVIEWER-1 |
 | Admin | **ADMIN-1**, ADMIN-2 | Two admins who see exactly the same data |
 | *(Member)* | MEMBER-1A ... MEMBER-2C | No portal and no password; admins see all member details (section 6) |
 
@@ -290,10 +289,10 @@ In the app a member appears as **MEMBER 1A** (first name MEMBER, last name 1A); 
 
 | MBI | Name | Date of birth | Coverage | Linked to | Demonstrates |
 |---|---|---|---|---|---|
-| `1C34A56EH78` | MEMBER 1A | 1948-03-14 | open-ended (started 2 years ago) | FACILITY-1 | Happy path; **REVIEWER-2 treats this patient** |
+| `1C34A56EH78` | MEMBER 1A | 1948-03-14 | open-ended (started 2 years ago) | FACILITY-1 | Happy path |
 | `2K45M67NP89` | MEMBER 1B | 1951-09-02 | ends **2027-01-25** (two months out) | FACILITY-1 | Coverage end date (inclusive) |
 | `3T56V78WX90` | MEMBER 1C | 1944-11-30 | none | FACILITY-1 | Never covered |
-| `4F67G89HJ01` | MEMBER 2A | 1953-04-17 | open-ended | FACILITY-2 | Happy path; **REVIEWER-3 treats this patient** |
+| `4F67G89HJ01` | MEMBER 2A | 1953-04-17 | open-ended | FACILITY-2 | Happy path |
 | `5Y78A90CD12` | MEMBER 2B | 1957-06-21 | ended **2026-08-25** (three months ago) | FACILITY-2 | Coverage expired |
 | `6N89P01QR23` | MEMBER 2C | 1949-01-08 | starts **2027-03-25** (four months out) | FACILITY-2 | Coverage not started yet |
 
@@ -365,7 +364,7 @@ The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are th
 | **PA-1002** | `facility1.frontdesk` | PHYSICIAN-1B / MEMBER-1B | `22514` · `M80.08XA`, **Part A**, hospital outpatient | Standard priority | **Dismissal** (REVIEWER-1) |
 | **PA-1003** | `facility2.frontdesk` | PHYSICIAN-2C / MEMBER-2A | `62323` · `M54.16`, Part B | The physician has **no fax number** | **Affirm**, then the fax fails |
 
-Then, **before section 4**, sign in as `admin1`, open **PA-1002** and assign it to REVIEWER-1 (A2.5). Leave the other three unassigned (do not assign PA-1000: section 4 uses it while it is unassigned). The reviewer tests depend on this: REVIEWER-2 treats MEMBER-1A so cannot see PA-1000; REVIEWER-3 treats MEMBER-2A so cannot see PA-1001 or PA-1003.
+Then, **before section 4**, sign in as `admin1`, open **PA-1002** and assign it to REVIEWER-1 (A2.5). Leave the other three unassigned (do not assign PA-1000: section 4 uses it while it is unassigned). The reviewer tests depend on this: Every reviewer sees PA-1000, PA-1001 and PA-1003 in their Queue; PA-1002 is REVIEWER-1's, so REVIEWER-2 and REVIEWER-3 can view it but not decide it.
 
 ---
 
@@ -760,13 +759,15 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 
 ## 4. Reviewer portal
 
-Sign in as **REVIEWER-1**. Header shows *Reviewer portal*. Two tabs: **My cases (n)** and **Queue (n)**, a table, and a detail card when you click a row. (The tests below use the four cases from section 2.6, with PA-1002 assigned to REVIEWER-1.)
+Sign in as **REVIEWER-1**. Header shows *Reviewer portal*. Three tabs: **My cases (n)**, **Queue (n)** and **All cases** (read-only), a table, and a detail card when you click a row. (The tests below use the four cases from section 2.6, with PA-1002 assigned to REVIEWER-1.)
 
 ```mermaid
 flowchart TD
   S["Sign in as reviewer"] --> TABS{"Tab"}
-  TABS --> Q["Queue: unassigned cases you may take<br/>(oldest first, never patients you treat)"]
+  TABS --> Q["Queue: every unassigned, undecided case<br/>(oldest first, same for all reviewers)"]
   TABS --> MY["My cases: assigned to you<br/>(by you or by an admin)"]
+  TABS --> ALL["All cases: everyone's cases, read-only"]
+  ALL -->|"not yours"| RO["Detail only, no decision panel:<br/>Assigned to NAME; only they can decide it"]
   Q -->|"click row"| D1["Detail: patient, physician, PDF,<br/>clinical note, procedures"]
   MY -->|"click row"| D2["Detail (same)"]
   D1 -->|"Claim this case"| CL{"Atomic claim"}
@@ -781,18 +782,18 @@ flowchart TD
 
 ### 4.0 Filters and the case details page
 
-Both lists (**My cases**, **Queue**) have a search box and **All physicians / All facilities** filters (**My cases** also has a status filter). The filter choices only list physicians and facilities that appear on cases *you may see*: patients you treat never contribute.
+All three lists (**My cases**, **Queue**, **All cases**) have a search box and **All physicians / All facilities** filters (**My cases** and **All cases** also have a status filter). Reviewers have no link to any patient, physician or facility, so every reviewer gets the same filter choices.
 Clicking a case opens the same **details page** as the provider portal plus the clinical note, assignment (who assigned it and when), the decision panel for the reviewer who owns it, and both letters.
 
 | # | Try this | Expected |
 |---|---|---|
-| R0.1 | As `reviewer1`: **Queue** → **All physicians** → *Dr. PHYSICIAN 1A* | Only that physician's unassigned cases. As `reviewer2` (who treats MEMBER-1A) the filter never offers Dr. PHYSICIAN 1A, because that physician appears only on MEMBER-1A's case. |
+| R0.1 | As `reviewer1`: **Queue** → **All physicians** → *Dr. PHYSICIAN 1A* | Only that physician's unassigned cases. `reviewer2` gets the same result and the same filter choices. |
 | R0.2 | **My cases** → click a case | *Back to the list*, Request / Procedures / Review and decision / Attached document / Timeline, then the decision panel (if it is yours and undecided). |
 
 ### 4.1 Lists and detail
 
-**Queue** = cases with no reviewer, undecided, whose patient you do not treat. **My cases** = cases assigned to you (including ones you already decided).
-Backend: `GET /v1/reviewer/queue`, `GET /v1/reviewer/cases`, `GET /v1/reviewer/cases/{id}`.
+**Queue** = every case with no reviewer and no decision, the same list for every reviewer. **My cases** = cases assigned to you (including ones you already decided). **All cases** = every case of every reviewer, read-only. Only the reviewer a case is assigned to can decide it; everyone else can view it (detail, PDF, letters once decided).
+Backend: `GET /v1/reviewer/queue`, `GET /v1/reviewer/cases` (add `?scope=all` for every case, read-only), `GET /v1/reviewer/cases/{id}` (works for any case).
 
 **Detail card shows:** patient (name, member number, DOB), facility, physician, requester, diagnosis with description, date, **Medicare part** and place of service, **clinical note**,
 **Open PDF**, procedure table. For decided cases also the decision, any reasons, the letters and whether the admin has sent them.
@@ -800,16 +801,18 @@ Backend: `GET /v1/reviewer/queue`, `GET /v1/reviewer/cases`, `GET /v1/reviewer/c
 | # | Try this (sign in as…) | Expected |
 |---|---|---|
 | R1.1 | **REVIEWER-1** | **Queue (3)**: PA-1000, PA-1001, PA-1003. **My cases (1)**: PA-1002 (assigned by the admin). |
-| R1.2 | **REVIEWER-2** | **Queue (2)**: PA-1001 and PA-1003. **PA-1000 (MEMBER-1A) is not there** because REVIEWER-2 treats MEMBER-1A, although it is unassigned. |
-| R1.3 | In Swagger (`/docs`, Authorize with REVIEWER-2's token from `cd backend && .venv/bin/python -m scripts.mint_token reviewer2`) call `GET /v1/reviewer/cases/{PA-1000 id}` and `POST …/claim` | Both **404** (the reviewer is never told the case exists). |
-| R1.4 | **REVIEWER-3** | **Queue (1)**: PA-1000. **PA-1001 and PA-1003 are not there** (REVIEWER-3 treats MEMBER-2A). |
-| R1.5 | REVIEWER-1 → open PA-1000 → **Open PDF** | The PDF opens (reviewers may read the PDF of cases they can take). |
+| R1.2 | **REVIEWER-2** | **Queue (3)**: PA-1000, PA-1001, PA-1003, the same as REVIEWER-1. **My cases (0)**. Nothing is hidden because of a patient. |
+| R1.3 | In Swagger (`/docs`, Authorize with REVIEWER-2's token from `cd backend && .venv/bin/python -m scripts.mint_token reviewer2`) call `GET /v1/reviewer/cases/{PA-1002 id}` and then `POST …/claim` | The GET returns **200** (read-only view of REVIEWER-1's case). The claim is **409 CASE_NOT_AVAILABLE**. |
+| R1.4 | **REVIEWER-3** | **Queue (3)**: PA-1000, PA-1001, PA-1003 again. Every reviewer sees every unassigned case. |
+| R1.5 | REVIEWER-1 → open PA-1000 → **Open PDF** | The PDF opens (any reviewer may read any case's PDF). |
 | R1.6 | REVIEWER-3 tries to open PA-1002 (assigned to REVIEWER-1, via API) | 404. Assigned work is private to its reviewer (admins excepted). |
+| R1.6 | REVIEWER-3 → **All cases** → open PA-1002 (assigned to REVIEWER-1) | The details and PDF open, but there is **no decision panel**; the page says *Assigned to REVIEWER-1; you can view it but only they can decide it.* |
+| R1.7 | REVIEWER-1 → **All cases** tab | All four cases of every reviewer, with their status, read-only. Opening PA-1002 shows the decision panel (it is REVIEWER-1's); opening any other case does not. `GET /v1/reviewer/cases?scope=all` returns the same list, `GET /v1/reviewer/cases` only your own. |
 
 ### 4.2 Claim
 
 **Click:** *Claim this case* on an unassigned case. **Backend:** `POST /v1/reviewer/cases/{id}/claim` runs **one conditional UPDATE**:
-`… WHERE assigned_reviewer_id IS NULL AND decision IS NULL AND NOT (reviewer treats this patient)`. If two reviewers click at the same instant, the database lets exactly one
+`… WHERE assigned_reviewer_id IS NULL AND decision IS NULL`. If two reviewers click at the same instant, the database lets exactly one
 row change, so only one wins.
 
 **Stored:** `case_metadata.assigned_reviewer_id = you`, `assigned_by = you`, `assigned_at = now`; `audit_events` row `claimed`. Status stays `ready_for_review`.
@@ -817,7 +820,7 @@ row change, so only one wins.
 | # | Try this | Expected |
 |---|---|---|
 | R2.1 | REVIEWER-1 claims PA-1001 | Case moves from Queue to **My cases**; the Decision panel appears. Admin portal now shows REVIEWER-1 as its reviewer. |
-| R2.2 | Open two browser windows (normal + private), REVIEWER-1 in one and REVIEWER-2 in the other, both open PA-1003, click **Claim** one after the other | The first succeeds. The second shows **This case is no longer in the queue.** (automated test `test_two_reviewers_racing…` proves it with real simultaneous requests). Whoever won decides PA-1003 later; either may. |
+| R2.2 | Open two browser windows (normal + private), REVIEWER-1 in one and REVIEWER-2 in the other, both open PA-1003, click **Claim** one after the other | The first succeeds. The second shows **This case is no longer in the queue.** (409 CASE_NOT_AVAILABLE) (automated test `test_two_reviewers_racing…` proves it with real simultaneous requests). Only whoever won can decide PA-1003 later; the other reviewer can still view it. |
 | R2.3 | REVIEWER-1 clicks *Claim* again on a case they already own, via API | Succeeds, no change, no second audit row (idempotent). |
 | R2.4 | In the DB: `select action, actor_role from audit_events order by id desc limit 3` | A `claimed` row for REVIEWER-1. |
 
@@ -840,9 +843,9 @@ flowchart TD
 
 **Backend** (`POST /v1/reviewer/cases/{id}/decision`), in one transaction:
 
-1. Lock the case row. Must be assigned to you; if not assigned at all → *Claim this case from the queue (or get it assigned) before deciding it.*; if someone else's → 404.
+1. Lock the case row. Must be assigned to you; if not assigned at all → *Claim this case from the queue (or get it assigned) before deciding it.*; if it is assigned to **another reviewer** → 403 `CASE_ASSIGNED_TO_ANOTHER_REVIEWER` (*This case is assigned to another reviewer. Only they can decide it; ask an admin to reassign it.*). Other reviewers can still view the case, just not decide it.
 2. Must be undecided; otherwise → *This case has already been decided; decisions are final.*
-3. **Re-check conflict of interest now** (a treating relationship may have been recorded after you claimed): if you treat the patient → 403 *You treat this patient…*
+3. There is no patient, physician or facility check: being the assigned reviewer is the only requirement.
 4. Validate the decision shape (below). Any problem → 422 listing **all** of them; nothing is changed.
 5. Write the line decisions, then `case_metadata` (decision, reason, decider, time, UTN), then `cases.status` and `cases.utn`. A database trigger refuses the `cases` change unless
    `case_metadata` already records the same decision and a decider.
@@ -865,7 +868,7 @@ reason code and text; `decided_by` must be the assigned reviewer; a decided case
 
 | # | Try this | Expected |
 |---|---|---|
-| R3.1 | REVIEWER-1: PA-1000 (claim it first) → **Affirm** → *Submit final decision*. Do the same for PA-1003 (as whoever claimed it in R2.2) | Status **Affirm**, UTN shown (`UT26…`), both lines **Affirm**. Decision panel disappears. Line: *Letters are on hold until an admin approves sending them.* Both letters shown below, each with a tracking ID (`LTR-26…`). |
+| R3.1 | REVIEWER-1: PA-1000 (claim it first) → **Affirm** → *Submit final decision*. Do the same for PA-1003 (as the reviewer who won the claim in R2.2) | Status **Affirm**, UTN shown (`UT26…`), both lines **Affirm**. Decision panel disappears. Line: *Letters are on hold until an admin approves sending them.* Both letters shown below, each with a tracking ID (`LTR-26…`). |
 | R3.2 | REVIEWER-1: PA-1001 (claimed in R2.1) → **Non-affirm**: leave the line on Affirm → submit | Red: *decision=non_affirm but every procedure is affirmed. Use decision=affirm, or non-affirm at least one procedure.* |
 | R3.3 | Same, set the line to **Non-affirm** and leave its reason empty | Red: *A non-affirmed procedure needs a reason.* (names the line) |
 | R3.4 | Same with a reason | Status **Non-affirm**, UTN issued, the line **Non-affirm** with its reason. **Provider letter shows the reason; member letter does not.** |
@@ -874,8 +877,9 @@ reason code and text; `decided_by` must be the assigned reviewer; a decided case
 | R3.7 | Try to decide an already-decided case (via Swagger, or a second tab with a stale panel) | 409 *This case has already been decided; decisions are final.* |
 | R3.8 | Try to decide an unclaimed case via Swagger as REVIEWER-1 (do this before R2.2, while PA-1003 is still in the Queue) | 409 *Claim this case…* |
 | R3.9 | Look at the audit trail in the DB: `select action, details from audit_events order by id desc limit 1` | `decided` with decision, UTN, per-line results, and both `letters` tracking IDs. |
-| R3.10 | Conflict of interest at decision time (automated test `test_conflict_is_rechecked_at_decision_time`) | Insert a `reviewer_patient_relationships` row for the assigned reviewer, then decide: **403 CONFLICT_OF_INTEREST**. |
+| R3.10 | REVIEWER-2 (Swagger) calls `POST /v1/reviewer/cases/{PA-1002 id}/decision` on PA-1002, which is assigned to REVIEWER-1 (automated test `test_other_reviewers_can_view_an_assigned_case_but_only_the_owner_decides`) | **403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER**; nothing changes. REVIEWER-2 can still open the case read-only. |
 | R3.11 | Try in SQL: `update cases set status='affirm' where status='ready_for_review'` | Rejected by the database: *case status must match the decision recorded in case_metadata*. |
+| R3.12 | Do this before R3.5. As `admin1` reassign PA-1002 to REVIEWER-2 (reason required). Then try to decide it as REVIEWER-2 and as REVIEWER-1 | REVIEWER-2 now has it under **My cases** and can decide it. REVIEWER-1 can still view it (**All cases**) but the decision panel is gone and the API returns **403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER**. Reassign it back to REVIEWER-1 afterwards. |
 
 ---
 
@@ -961,14 +965,14 @@ More list checks (any folder, any filters):
 **Detail shows:** submitted by, physician, requester, patient, diagnosis, service date, assigned reviewer, **Open PDF**, procedure table (with decisions and reasons), then (if decided) the letter panel, both letters and the audit trail.
 
 **Assign / Reassign** (undecided cases only): choose a reviewer (each shows their open count), type a **reason**, click the button. Backend `POST /v1/admin/cases/{id}/assign`: lock the case; reject if decided;
-reviewer must be an active reviewer; reject if already theirs; **reject if that reviewer treats the patient**; update `case_metadata.assigned_reviewer_id/assigned_by/assigned_at`; audit `assigned`
+reviewer must be an active reviewer; reject if already theirs (any other active reviewer is allowed, with no patient check); update `case_metadata.assigned_reviewer_id/assigned_by/assigned_at`; audit `assigned`
 (first time) or `reassigned` (with from/to reviewer and your reason).
 
 | # | Try this | Expected |
 |---|---|---|
 | A3.1 | PA-1002 → Assign to **REVIEWER-1**, reason "balance load" (skip if done in A2.5) | Reviewer column shows REVIEWER-1; REVIEWER-1's *My cases* now has it; it left everyone's Queue. Audit trail: `assigned`. |
 | A3.2 | PA-1002 → **Reassign** to REVIEWER-3 with a reason, then back to REVIEWER-1 | Allowed (before a decision); each move leaves the previous reviewer's list. Audit: `reassigned` with from/to. |
-| A3.3 | PA-1000 → assign to **REVIEWER-2** | Red: *This reviewer treats the patient and may not review the case.* (conflict of interest) |
+| A3.3 | PA-1002 → **Reassign** to **REVIEWER-2** with a reason | Allowed: any active reviewer can be assigned any case. REVIEWER-1 can still view PA-1002 but can no longer decide it; REVIEWER-2 now can (see R3.12). Reassign back to REVIEWER-1 afterwards. |
 | A3.4 | Assign a case to the reviewer it already has | Red: *The case is already assigned to this reviewer.* |
 | A3.5 | Leave the reason empty | Button disabled. (API returns 422 if forced.) |
 | A3.6 | Open a decided case (PA-1000) | No assign controls (decisions are final; reassignment is only allowed before a decision). |
@@ -1255,8 +1259,8 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 
 ### Reviewer portal
 - [ ] **R1.1** REVIEWER-1: Queue 3, My cases 1
-- [ ] **R1.2-R1.3** REVIEWER-2 never sees MEMBER-1A's case (UI and API 404)
-- [ ] **R1.4-R1.6** REVIEWER-3's lists; PDF opens; others' work is private
+- [ ] **R1.2-R1.4** Every reviewer sees every unassigned case; another reviewer's case is viewable (200) but not claimable (409)
+- [ ] **R1.5-R1.7** PDF opens; All cases tab is read-only; decision panel only for the assigned reviewer
 - [ ] **R2.1** Claim moves a case to My cases
 - [ ] **R2.2** Two reviewers race: exactly one wins
 - [ ] **R2.3-R2.4** Re-claim is a no-op; audit row written
@@ -1264,12 +1268,13 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 - [ ] **R3.2-R3.4** Non-affirm validations and success; reasons on provider letter only
 - [ ] **R3.5-R3.6** Dismissal validations and success; no UTN
 - [ ] **R3.7-R3.8** Final decisions; must claim first
-- [ ] **R3.9-R3.11** Audit row, conflict re-check at decision time, DB refuses forged status
+- [ ] **R3.9-R3.11** Audit row, other reviewer's decision attempt refused (403), DB refuses forged status
+- [ ] **R3.12** Admin reassignment flips who can decide
 
 ### Admin portal
 - [ ] **A1.1** Workload numbers
 - [ ] **A2.1-A2.7** Table, filters, search, UTN search, Submitted by
-- [ ] **A3.1-A3.6** Assign, reassign, conflict refused, same reviewer refused, reason required, decided cases not reassignable
+- [ ] **A3.1-A3.6** Assign, reassign to any reviewer, same reviewer refused, reason required, decided cases not reassignable
 - [ ] **A4.1-A4.2** Held panel; provider and member see nothing yet
 - [ ] **A4.3-A4.7** Send letters; fax queued then sent; provider and member now see outcome; fax PDF on disk; audit row
 - [ ] **A4.8-A4.10** No second release; no release before decision; reviewer cannot release
@@ -1311,7 +1316,6 @@ Tick each box while testing. IDs match the sections above. Start from the **clea
 | `members` | dimension | Patient: member number, name, date of birth, **gender and address** | seed |
 | `coverages` | dimension | Coverage periods per member (plan, start, end) | seed |
 | `facility_patients` | link | Which patients a facility may submit for | seed |
-| `reviewer_patient_relationships` | link | Reviewer treats patient, so **may not review** | seed |
 | `procedure_codes` | dimension | CPT/HCPCS: description, requires prior auth?, **own unit limit and LCD guideline id** (where known) | seed |
 | `diagnosis_codes` | dimension | ICD-10 and description | seed |
 | `procedure_diagnosis_pairs` | dimension | Which diagnoses are accepted for which CPT/HCPCS: drives the dropdown **and** a server rule | seed |
@@ -1358,7 +1362,7 @@ Every route requires one named permission; anything else returns 403.
 | | `POST /v1/provider/documents` | Step 4 upload (multipart `file`) |
 | | `POST /v1/provider/cases` | Create the case (`Idempotency-Key` header supported) |
 | | `GET /v1/provider/cases` · `/cases/{id}` · `/cases/{id}/letter/download` | List, detail, letter PDF (after release) |
-| Reviewer | `GET /v1/reviewer/queue` · `/cases` · `/cases/{id}` | Lists and detail |
+| Reviewer | `GET /v1/reviewer/queue` · `/cases` (`?scope=all` for every case, read-only) · `/cases/{id}` (any case) | Lists and detail |
 | | `POST /v1/reviewer/cases/{id}/claim` | Atomic claim |
 | | `POST /v1/reviewer/cases/{id}/decision` | Affirm / non-affirm / dismissal |
 | Admin | `GET /v1/admin/cases` (filters `status, reviewer_id, facility_id, unassigned, letters_pending, q`) · `/cases/{id}` | Everything |
@@ -1382,21 +1386,21 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 
 ## 12. Automated tests, reset and troubleshooting
 
-`make test` runs **380 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
+`make test` runs **384 tests** in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).
 
 | File | Tests | What it proves |
 |---|---|---|
 | `test_eligibility.py` | 25 | Step 1 and 2: NPIs, enrollment status, coverage boundaries, time zones, stored checks |
 | `test_parts_and_affiliation.py` | 26 | **Physician must be part of the facility** (both directions, nothing leaked), **Part A / Part B specific providers**, place must suit the part, part stored on the case, database refuses a mismatched case |
 | `test_case_creation.py` | 29 | Wizard enforced by the server, all validation, documents, tracking ids, idempotency, authorisation |
-| `test_review.py` | 19 | Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, conflict rules, audit, workload |
+| `test_review.py` | 19 | Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, view-only access for other reviewers, only the assigned reviewer decides, audit, workload |
 | `test_release.py` | 12 | Letters held, outcome hidden from provider/member, release, audit, one-time, DB rules |
 | `test_letters.py` | 16 | Tracking ids, fax outbox, dispatch, retries, no-fax-number, PDF downloads |
 | `test_visibility.py` | 13 | Who sees what, notes never reach members, document access, pagination |
 | `test_db_integrity.py` | 8 | Raw-SQL attacks on the guarantees ("affirmed by nobody", append-only tables) |
 | `test_diagnosis_and_duplicates.py` | 25 | Diagnosis list follows the CPT (UI endpoint + server rule), duplicate rule while ready for review, decided-case date window, dismissals, held letters not leaked, precheck |
 | `test_case_fields.py` | 23 | Extended fields: priority and SLA due date, resubmission linking, service end date, place-of-service code, version / in-review stamps, per-code unit limit, modifiers, database guards, demographic fields |
-| `test_case_details.py` | 13 | Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, filter options never include patients a reviewer treats, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release) |
+| `test_case_details.py` | 13 | Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release) |
 | `test_auth.py` | 18 | Each portal accepts only its own accounts, wrong facility / portal / user / password look identical, five failures lock an account, sign-out revokes every token, tokens cannot cross portals, API responses are never cached, no way to mint a token without a password |
 | `test_registry.py` | 58 | A facility request that creates nothing until an admin approves (public endpoint, validation, duplicates, reject), admin drill-downs, facilities never seeing each other, physician request → facility approval → admin approval (and rejection with reason, no jumping the queue, only your own facility), member approved by facility or a physician with no admin, validation, duplicates without leaks, verification queue, a brand-new provider + physician + member completing the whole wizard, DB guards, append-only audit |
 | `test_concurrency.py` | 4 | Real simultaneous requests: one claim wins; one decision wins; **two submissions for the same patient + CPT cannot both succeed** |
@@ -1443,5 +1447,4 @@ Error codes and their fixes appear in the red error boxes in the UI and in every
 | **Held / released letters** | Generated but invisible vs approved by an admin and delivered |
 | **Outbox** | A database row recording "this must be sent", processed later, so nothing is lost |
 | **Idempotency key** | A client-chosen id that makes a retried request safe |
-| **Conflict of interest** | A reviewer who treats the patient may never review that patient's case |
 | **PHI** | Protected health information (HIPAA) |

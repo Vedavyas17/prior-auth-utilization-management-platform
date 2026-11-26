@@ -193,7 +193,7 @@ def audit_trail(
     summary="Assign a case to a reviewer (or hand it to a different one)",
     responses={
         409: {"model": ErrorResponse, "description": "Already decided, or already assigned to that reviewer."},
-        422: {"model": ErrorResponse, "description": "Unknown reviewer, or reviewer treats the patient."},
+        422: {"model": ErrorResponse, "description": "Unknown or inactive reviewer."},
     },
 )
 def assign(

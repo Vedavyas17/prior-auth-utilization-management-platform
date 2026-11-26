@@ -95,10 +95,10 @@ def test_admin_sees_everything_including_utn_and_who_submitted(client, auth):
     assert client.get("/v1/admin/cases?q=Okafor", headers=auth("admin")).json()["total"] == 1
 
 
-def test_reviewers_cannot_read_other_reviewers_assigned_work(client, auth):
+def test_reviewers_can_read_but_not_decide_other_reviewers_assigned_work(client, auth):
     bob = created(client, auth, member=BOB)
     claim(client, auth, bob)
-    assert client.get(f"/v1/reviewer/cases/{bob['id']}", headers=auth("reviewer_rossi")).status_code == 404
+    assert client.get(f"/v1/reviewer/cases/{bob['id']}", headers=auth("reviewer_rossi")).status_code == 200
 
 
 # ----------------------------------------------------------------------------- documents
@@ -122,14 +122,7 @@ def test_documents_follow_the_cases_visibility(client, auth):
         client.get(url, headers=auth("office_desert_sun")).status_code == 404
     )  # another facility (even with Bob linked)
     claim(client, auth, case)
-    assert client.get(url, headers=auth("reviewer_rossi")).status_code == 404  # now someone else's work
-
-
-def test_a_conflicted_reviewer_cannot_open_the_pdf(client, auth):
-    alice = created(client, auth)
-    assert (
-        client.get(f"/v1/documents/{alice['document']['id']}/content", headers=auth("reviewer_nair")).status_code == 404
-    )
+    assert client.get(url, headers=auth("reviewer_rossi")).status_code == 200  # readable by every reviewer
 
 
 def test_an_unattached_upload_is_only_visible_to_its_uploader(client, auth):

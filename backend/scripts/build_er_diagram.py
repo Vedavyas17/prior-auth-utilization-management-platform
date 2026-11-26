@@ -42,7 +42,6 @@ ROLE = {
     "facility_physicians": "BRIDGE",
     "facility_patients": "BRIDGE",
     "office_staff": "BRIDGE",
-    "reviewer_patient_relationships": "BRIDGE",
     "procedure_diagnosis_pairs": "BRIDGE",
     "facility_requests": "WORKFLOW",
     "alembic_version": "META",
@@ -82,7 +81,6 @@ AREAS = {
         "facilities",
         "physicians",
         "users",
-        "reviewer_patient_relationships",
     ],
     "5. Codes: CPT / HCPCS, ICD-10 and which diagnoses fit which procedure": [
         "procedure_codes",
@@ -210,7 +208,6 @@ SUPPORT = [
     "facility_physicians",
     "facility_patients",
     "office_staff",
-    "reviewer_patient_relationships",
     "procedure_diagnosis_pairs",
     "letters",
     "letter_releases",

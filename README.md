@@ -73,7 +73,7 @@ Every portal needs a username and password. All demo accounts share one password
    - Step 2: MBI `1C34A56EH78`, first name `MEMBER`, last name `1A`, date of birth `1948-03-14`.
    - Step 3: CPT `64483`, a diagnosis from the dropdown, and a requester.
    - Step 4: upload any PDF and create the case (PA-1000).
-2. **Admin portal**, sign in as `admin1`. Open Cases, then Unassigned, and assign the case to REVIEWER-1. REVIEWER-2 treats MEMBER-1A, so that reviewer can never be assigned or see the case.
+2. **Admin portal**, sign in as `admin1`. Open Cases, then Unassigned, and assign the case to REVIEWER-1 (or skip this: any reviewer can claim it from their Queue). Reviewers have no link to patients, physicians or facilities, so any reviewer can be assigned any case. Once assigned, other reviewers can open it read-only but only REVIEWER-1 can decide it.
 3. **Reviewer portal**, sign in as `reviewer1`. Open the PDF, then affirm, non-affirm or dismiss. Affirm and non-affirm issue a UTN. Both letters are generated but **held**.
 4. **Admin again** (`admin2`): open the decided case, read the letters and click Send letters. Until then the provider still sees "ready for review". After that the outcome, UTN and letter appear, and the letter is faxed to the requesting physician. The fax sender is simulated: it writes the cover sheet and PDF to `backend/storage/outbox/fax/`.
 
@@ -113,7 +113,7 @@ The requirements were loose, and in places contradictory, so these are the calls
 | **UTN** | When issued? | On affirm and non-affirm only (14 chars, sequence-backed, unique); never for a dismissal. Stored on `cases` and `case_metadata`. |
 | **Assignment** | "Admin assigns" vs "reviewers pick from the queue". | Both: a case is in the queue while unassigned. A reviewer can claim atomically, or an admin assigns / reassigns (reason required, audited). Assignment is metadata, not a status. |
 | **"Final" vs "admin reassigns"** | Can finality be undone? | Assignment changes only **before** a decision; a decided case is immutable (DB-enforced). Admins can't decide. |
-| **"Never review a patient they treat"** | When checked? | Queue, claim, **decision time** (relationships can change after assignment), admin assign. |
+| **Who can decide a case** | Should a reviewer be barred from patients they treat? | No. This **replaces the earlier conflict-of-interest design** (reviewer-patient links, checks at queue, claim, decision and assign), which is removed. Reviewers have no link to patients, physicians or facilities. Every reviewer sees every unassigned case in the Queue; any reviewer can claim one. Once a case is assigned, every reviewer can view it read-only, but only the assigned reviewer can decide (others get 403 `CASE_ASSIGNED_TO_ANOTHER_REVIEWER`). An admin can reassign before the decision. |
 | **What members see** | "Reviewer reasoning is internal." | Members never see notes, diagnosis or per-line reasons (the schema has no such fields, and the member letter template omits them). The **dismissal reason** is a *process* reason and appears in both letters, as the business asked. Providers see per-line reasons. |
 | **"Offices see requests they submitted"** | The user, or the facility? | **The facility**: colleagues need to see each other's cases when a patient calls. |
 | **Existence leaks** | 403 vs 404? | Out of scope is always `404` (cases, documents). Unknown member, wrong name/DOB and not-your-patient are one indistinguishable result. |

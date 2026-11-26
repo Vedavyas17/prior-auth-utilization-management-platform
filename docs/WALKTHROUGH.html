@@ -24,7 +24,7 @@ Case numbers count up from PA-1000 in the order you create cases. If you create 
 <li><a href="#1-the-big-picture">1. The big picture</a>: portals, case lifecycle, end-to-end sequence, data model, who can do what</li>
 <li><a href="#2-test-data-cheat-sheet">2. Test data cheat sheet</a>: who to sign in as, facilities, physicians, members, codes, and the four cases the scenarios create</li>
 <li><a href="#3-provider-portal">3. Provider portal</a>: the 4-step wizard and the cases list</li>
-<li><a href="#4-reviewer-portal">4. Reviewer portal</a>: queue, claim, affirm / non-affirm / dismiss</li>
+<li><a href="#4-reviewer-portal">4. Reviewer portal</a>: queue, my cases, all cases (read-only), claim, affirm / non-affirm / dismiss</li>
 <li><a href="#5-admin-portal">5. Admin portal</a>: workload, assign, send letters, audit trail, faxes, support</li>
 <li><a href="#6-members-inside-the-admin-portal">6. Members (inside the admin portal)</a></li>
 <li><a href="#7-letters-tracking-ids-and-fax">7. Letters, tracking IDs and fax</a></li>
@@ -102,7 +102,7 @@ While signed in there is no way to switch accounts: the browser's Back button st
 <tr>
 <td>Reviewer</td>
 <td><code>reviewer1</code> · <code>reviewer2</code> · <code>reviewer3</code></td>
-<td>REVIEWER-1 · REVIEWER-2 (treats MEMBER-1A) · REVIEWER-3 (treats MEMBER-2A)</td>
+<td>REVIEWER-1 · REVIEWER-2 · REVIEWER-3 (three reviewers, none linked to any patient, physician or facility)</td>
 </tr>
 <tr>
 <td>Provider: FACILITY-1</td>
@@ -267,8 +267,6 @@ The wizard's default date of service is today + 21 days.</p>
   facilities ||--o{ facility_patients : &quot;treats&quot;
   members ||--o{ facility_patients : &quot;linked to&quot;
   members ||--o{ coverages : &quot;has&quot;
-  users ||--o{ reviewer_patient_relationships : &quot;reviewer treats&quot;
-  members ||--o{ reviewer_patient_relationships : &quot;patient&quot;
   cases ||--|| case_metadata : &quot;1 to 1 (the fact table)&quot;
   case_metadata }o--|| facilities : &quot;dimension&quot;
   case_metadata }o--|| physicians : &quot;dimension&quot;
@@ -307,7 +305,7 @@ The wizard's default date of service is today + 21 days.</p>
 <tr>
 <td>See cases</td>
 <td>Own facility's</td>
-<td>Assigned to them + unassigned they may take (never patients they treat)</td>
+<td>Every unassigned case (Queue), their own, and every other case <strong>read-only</strong></td>
 <td><strong>All</strong></td>
 <td>Own only</td>
 </tr>
@@ -319,9 +317,16 @@ The wizard's default date of service is today + 21 days.</p>
 <td><strong>Never</strong></td>
 </tr>
 <tr>
-<td>Claim / decide</td>
+<td>Claim</td>
 <td></td>
-<td><strong>Yes</strong></td>
+<td><strong>Yes</strong> (any unassigned case)</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Decide</td>
+<td></td>
+<td><strong>Only the assigned reviewer</strong> (others get 403)</td>
 <td></td>
 <td></td>
 </tr>
@@ -423,17 +428,17 @@ The wizard's default date of service is today + 21 days.</p>
 <tr>
 <td>Reviewer</td>
 <td><strong>REVIEWER-1</strong></td>
-<td>No conflicts: can review anything</td>
+<td>Any reviewer: no link to patients, physicians or facilities</td>
 </tr>
 <tr>
 <td>Reviewer</td>
 <td><strong>REVIEWER-2</strong></td>
-<td><strong>Treats MEMBER-1A</strong> (cannot see or decide that patient's cases)</td>
+<td>Same as REVIEWER-1; the "other reviewer" in the view-only and reassign tests</td>
 </tr>
 <tr>
 <td>Reviewer</td>
 <td>REVIEWER-3</td>
-<td>Treats MEMBER-2A</td>
+<td>Same as REVIEWER-1</td>
 </tr>
 <tr>
 <td>Admin</td>
@@ -622,7 +627,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>1948-03-14</td>
 <td>open-ended (started 2 years ago)</td>
 <td>FACILITY-1</td>
-<td>Happy path; <strong>REVIEWER-2 treats this patient</strong></td>
+<td>Happy path</td>
 </tr>
 <tr>
 <td><code>2K45M67NP89</code></td>
@@ -646,7 +651,7 @@ on the date of service, <strong>and the physician must be part of your facility<
 <td>1953-04-17</td>
 <td>open-ended</td>
 <td>FACILITY-2</td>
-<td>Happy path; <strong>REVIEWER-3 treats this patient</strong></td>
+<td>Happy path</td>
 </tr>
 <tr>
 <td><code>5Y78A90CD12</code></td>
@@ -945,7 +950,7 @@ The 20 procedure codes, the 20 diagnoses and the 108 accepted pairs below are th
 </tr>
 </tbody>
 </table>
-<p>Then, <strong>before section 4</strong>, sign in as <code>admin1</code>, open <strong>PA-1002</strong> and assign it to REVIEWER-1 (A2.5). Leave the other three unassigned (do not assign PA-1000: section 4 uses it while it is unassigned). The reviewer tests depend on this: REVIEWER-2 treats MEMBER-1A so cannot see PA-1000; REVIEWER-3 treats MEMBER-2A so cannot see PA-1001 or PA-1003.</p>
+<p>Then, <strong>before section 4</strong>, sign in as <code>admin1</code>, open <strong>PA-1002</strong> and assign it to REVIEWER-1 (A2.5). Leave the other three unassigned (do not assign PA-1000: section 4 uses it while it is unassigned). The reviewer tests depend on this: Every reviewer sees PA-1000, PA-1001 and PA-1003 in their Queue; PA-1002 is REVIEWER-1's, so REVIEWER-2 and REVIEWER-3 can view it but not decide it.</p>
 <hr />
 <h2 id="3-provider-portal">3. Provider portal</h2>
 <p>Choose <strong>Provider portal</strong>, then the facility <strong>FACILITY-1</strong> (as <strong>FACILITY-1 front desk</strong>). The top bar shows <em>Provider portal</em> and the facility's name; the page header shows its NPI and Medicare parts. Four tabs: <strong>New request</strong> (the wizard), <strong>Cases</strong>, <strong>Physicians</strong> and <strong>Members</strong>.</p>
@@ -1788,11 +1793,13 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
 </table>
 <hr />
 <h2 id="4-reviewer-portal">4. Reviewer portal</h2>
-<p>Sign in as <strong>REVIEWER-1</strong>. Header shows <em>Reviewer portal</em>. Two tabs: <strong>My cases (n)</strong> and <strong>Queue (n)</strong>, a table, and a detail card when you click a row. (The tests below use the four cases from section 2.6, with PA-1002 assigned to REVIEWER-1.)</p>
+<p>Sign in as <strong>REVIEWER-1</strong>. Header shows <em>Reviewer portal</em>. Three tabs: <strong>My cases (n)</strong>, <strong>Queue (n)</strong> and <strong>All cases</strong> (read-only), a table, and a detail card when you click a row. (The tests below use the four cases from section 2.6, with PA-1002 assigned to REVIEWER-1.)</p>
 <pre class="mermaid">flowchart TD
   S[&quot;Sign in as reviewer&quot;] --&gt; TABS{&quot;Tab&quot;}
-  TABS --&gt; Q[&quot;Queue: unassigned cases you may take&lt;br/&gt;(oldest first, never patients you treat)&quot;]
+  TABS --&gt; Q[&quot;Queue: every unassigned, undecided case&lt;br/&gt;(oldest first, same for all reviewers)&quot;]
   TABS --&gt; MY[&quot;My cases: assigned to you&lt;br/&gt;(by you or by an admin)&quot;]
+  TABS --&gt; ALL[&quot;All cases: everyone's cases, read-only&quot;]
+  ALL --&gt;|&quot;not yours&quot;| RO[&quot;Detail only, no decision panel:&lt;br/&gt;Assigned to NAME; only they can decide it&quot;]
   Q --&gt;|&quot;click row&quot;| D1[&quot;Detail: patient, physician, PDF,&lt;br/&gt;clinical note, procedures&quot;]
   MY --&gt;|&quot;click row&quot;| D2[&quot;Detail (same)&quot;]
   D1 --&gt;|&quot;Claim this case&quot;| CL{&quot;Atomic claim&quot;}
@@ -1805,7 +1812,7 @@ at the facility, who decided and when, and a rejection reason) with the Medicare
   DONE --&gt; HOLD[&quot;Detail shows: Letters are on hold until an admin approves sending them&quot;]
 </pre>
 <h3 id="40-filters-and-the-case-details-page">4.0 Filters and the case details page</h3>
-<p>Both lists (<strong>My cases</strong>, <strong>Queue</strong>) have a search box and <strong>All physicians / All facilities</strong> filters (<strong>My cases</strong> also has a status filter). The filter choices only list physicians and facilities that appear on cases <em>you may see</em>: patients you treat never contribute.
+<p>All three lists (<strong>My cases</strong>, <strong>Queue</strong>, <strong>All cases</strong>) have a search box and <strong>All physicians / All facilities</strong> filters (<strong>My cases</strong> and <strong>All cases</strong> also have a status filter). Reviewers have no link to any patient, physician or facility, so every reviewer gets the same filter choices.
 Clicking a case opens the same <strong>details page</strong> as the provider portal plus the clinical note, assignment (who assigned it and when), the decision panel for the reviewer who owns it, and both letters.</p>
 <table>
 <thead>
@@ -1819,7 +1826,7 @@ Clicking a case opens the same <strong>details page</strong> as the provider por
 <tr>
 <td>R0.1</td>
 <td>As <code>reviewer1</code>: <strong>Queue</strong> → <strong>All physicians</strong> → <em>Dr. PHYSICIAN 1A</em></td>
-<td>Only that physician's unassigned cases. As <code>reviewer2</code> (who treats MEMBER-1A) the filter never offers Dr. PHYSICIAN 1A, because that physician appears only on MEMBER-1A's case.</td>
+<td>Only that physician's unassigned cases. <code>reviewer2</code> gets the same result and the same filter choices.</td>
 </tr>
 <tr>
 <td>R0.2</td>
@@ -1829,8 +1836,8 @@ Clicking a case opens the same <strong>details page</strong> as the provider por
 </tbody>
 </table>
 <h3 id="41-lists-and-detail">4.1 Lists and detail</h3>
-<p><strong>Queue</strong> = cases with no reviewer, undecided, whose patient you do not treat. <strong>My cases</strong> = cases assigned to you (including ones you already decided).
-Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code>, <code>GET /v1/reviewer/cases/{id}</code>.</p>
+<p><strong>Queue</strong> = every case with no reviewer and no decision, the same list for every reviewer. <strong>My cases</strong> = cases assigned to you (including ones you already decided). <strong>All cases</strong> = every case of every reviewer, read-only. Only the reviewer a case is assigned to can decide it; everyone else can view it (detail, PDF, letters once decided).
+Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code> (add <code>?scope=all</code> for every case, read-only), <code>GET /v1/reviewer/cases/{id}</code> (works for any case).</p>
 <p><strong>Detail card shows:</strong> patient (name, member number, DOB), facility, physician, requester, diagnosis with description, date, <strong>Medicare part</strong> and place of service, <strong>clinical note</strong>,
 <strong>Open PDF</strong>, procedure table. For decided cases also the decision, any reasons, the letters and whether the admin has sent them.</p>
 <table>
@@ -1850,33 +1857,43 @@ Backend: <code>GET /v1/reviewer/queue</code>, <code>GET /v1/reviewer/cases</code
 <tr>
 <td>R1.2</td>
 <td><strong>REVIEWER-2</strong></td>
-<td><strong>Queue (2)</strong>: PA-1001 and PA-1003. <strong>PA-1000 (MEMBER-1A) is not there</strong> because REVIEWER-2 treats MEMBER-1A, although it is unassigned.</td>
+<td><strong>Queue (3)</strong>: PA-1000, PA-1001, PA-1003, the same as REVIEWER-1. <strong>My cases (0)</strong>. Nothing is hidden because of a patient.</td>
 </tr>
 <tr>
 <td>R1.3</td>
-<td>In Swagger (<code>/docs</code>, Authorize with REVIEWER-2's token from <code>cd backend &amp;&amp; .venv/bin/python -m scripts.mint_token reviewer2</code>) call <code>GET /v1/reviewer/cases/{PA-1000 id}</code> and <code>POST …/claim</code></td>
-<td>Both <strong>404</strong> (the reviewer is never told the case exists).</td>
+<td>In Swagger (<code>/docs</code>, Authorize with REVIEWER-2's token from <code>cd backend &amp;&amp; .venv/bin/python -m scripts.mint_token reviewer2</code>) call <code>GET /v1/reviewer/cases/{PA-1002 id}</code> and then <code>POST …/claim</code></td>
+<td>The GET returns <strong>200</strong> (read-only view of REVIEWER-1's case). The claim is <strong>409 CASE_NOT_AVAILABLE</strong>.</td>
 </tr>
 <tr>
 <td>R1.4</td>
 <td><strong>REVIEWER-3</strong></td>
-<td><strong>Queue (1)</strong>: PA-1000. <strong>PA-1001 and PA-1003 are not there</strong> (REVIEWER-3 treats MEMBER-2A).</td>
+<td><strong>Queue (3)</strong>: PA-1000, PA-1001, PA-1003 again. Every reviewer sees every unassigned case.</td>
 </tr>
 <tr>
 <td>R1.5</td>
 <td>REVIEWER-1 → open PA-1000 → <strong>Open PDF</strong></td>
-<td>The PDF opens (reviewers may read the PDF of cases they can take).</td>
+<td>The PDF opens (any reviewer may read any case's PDF).</td>
 </tr>
 <tr>
 <td>R1.6</td>
 <td>REVIEWER-3 tries to open PA-1002 (assigned to REVIEWER-1, via API)</td>
 <td>404. Assigned work is private to its reviewer (admins excepted).</td>
 </tr>
+<tr>
+<td>R1.6</td>
+<td>REVIEWER-3 → <strong>All cases</strong> → open PA-1002 (assigned to REVIEWER-1)</td>
+<td>The details and PDF open, but there is <strong>no decision panel</strong>; the page says <em>Assigned to REVIEWER-1; you can view it but only they can decide it.</em></td>
+</tr>
+<tr>
+<td>R1.7</td>
+<td>REVIEWER-1 → <strong>All cases</strong> tab</td>
+<td>All four cases of every reviewer, with their status, read-only. Opening PA-1002 shows the decision panel (it is REVIEWER-1's); opening any other case does not. <code>GET /v1/reviewer/cases?scope=all</code> returns the same list, <code>GET /v1/reviewer/cases</code> only your own.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="42-claim">4.2 Claim</h3>
 <p><strong>Click:</strong> <em>Claim this case</em> on an unassigned case. <strong>Backend:</strong> <code>POST /v1/reviewer/cases/{id}/claim</code> runs <strong>one conditional UPDATE</strong>:
-<code>… WHERE assigned_reviewer_id IS NULL AND decision IS NULL AND NOT (reviewer treats this patient)</code>. If two reviewers click at the same instant, the database lets exactly one
+<code>… WHERE assigned_reviewer_id IS NULL AND decision IS NULL</code>. If two reviewers click at the same instant, the database lets exactly one
 row change, so only one wins.</p>
 <p><strong>Stored:</strong> <code>case_metadata.assigned_reviewer_id = you</code>, <code>assigned_by = you</code>, <code>assigned_at = now</code>; <code>audit_events</code> row <code>claimed</code>. Status stays <code>ready_for_review</code>.</p>
 <table>
@@ -1896,7 +1913,7 @@ row change, so only one wins.</p>
 <tr>
 <td>R2.2</td>
 <td>Open two browser windows (normal + private), REVIEWER-1 in one and REVIEWER-2 in the other, both open PA-1003, click <strong>Claim</strong> one after the other</td>
-<td>The first succeeds. The second shows <strong>This case is no longer in the queue.</strong> (automated test <code>test_two_reviewers_racing…</code> proves it with real simultaneous requests). Whoever won decides PA-1003 later; either may.</td>
+<td>The first succeeds. The second shows <strong>This case is no longer in the queue.</strong> (409 CASE_NOT_AVAILABLE) (automated test <code>test_two_reviewers_racing…</code> proves it with real simultaneous requests). Only whoever won can decide PA-1003 later; the other reviewer can still view it.</td>
 </tr>
 <tr>
 <td>R2.3</td>
@@ -1925,9 +1942,9 @@ row change, so only one wins.</p>
 </pre>
 <p><strong>Backend</strong> (<code>POST /v1/reviewer/cases/{id}/decision</code>), in one transaction:</p>
 <ol>
-<li>Lock the case row. Must be assigned to you; if not assigned at all → <em>Claim this case from the queue (or get it assigned) before deciding it.</em>; if someone else's → 404.</li>
+<li>Lock the case row. Must be assigned to you; if not assigned at all → <em>Claim this case from the queue (or get it assigned) before deciding it.</em>; if it is assigned to <strong>another reviewer</strong> → 403 <code>CASE_ASSIGNED_TO_ANOTHER_REVIEWER</code> (<em>This case is assigned to another reviewer. Only they can decide it; ask an admin to reassign it.</em>). Other reviewers can still view the case, just not decide it.</li>
 <li>Must be undecided; otherwise → <em>This case has already been decided; decisions are final.</em></li>
-<li><strong>Re-check conflict of interest now</strong> (a treating relationship may have been recorded after you claimed): if you treat the patient → 403 <em>You treat this patient…</em></li>
+<li>There is no patient, physician or facility check: being the assigned reviewer is the only requirement.</li>
 <li>Validate the decision shape (below). Any problem → 422 listing <strong>all</strong> of them; nothing is changed.</li>
 <li>Write the line decisions, then <code>case_metadata</code> (decision, reason, decider, time, UTN), then <code>cases.status</code> and <code>cases.utn</code>. A database trigger refuses the <code>cases</code> change unless
    <code>case_metadata</code> already records the same decision and a decider.</li>
@@ -1979,7 +1996,7 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 <tbody>
 <tr>
 <td>R3.1</td>
-<td>REVIEWER-1: PA-1000 (claim it first) → <strong>Affirm</strong> → <em>Submit final decision</em>. Do the same for PA-1003 (as whoever claimed it in R2.2)</td>
+<td>REVIEWER-1: PA-1000 (claim it first) → <strong>Affirm</strong> → <em>Submit final decision</em>. Do the same for PA-1003 (as the reviewer who won the claim in R2.2)</td>
 <td>Status <strong>Affirm</strong>, UTN shown (<code>UT26…</code>), both lines <strong>Affirm</strong>. Decision panel disappears. Line: <em>Letters are on hold until an admin approves sending them.</em> Both letters shown below, each with a tracking ID (<code>LTR-26…</code>).</td>
 </tr>
 <tr>
@@ -2024,13 +2041,18 @@ reason code and text; <code>decided_by</code> must be the assigned reviewer; a d
 </tr>
 <tr>
 <td>R3.10</td>
-<td>Conflict of interest at decision time (automated test <code>test_conflict_is_rechecked_at_decision_time</code>)</td>
-<td>Insert a <code>reviewer_patient_relationships</code> row for the assigned reviewer, then decide: <strong>403 CONFLICT_OF_INTEREST</strong>.</td>
+<td>REVIEWER-2 (Swagger) calls <code>POST /v1/reviewer/cases/{PA-1002 id}/decision</code> on PA-1002, which is assigned to REVIEWER-1 (automated test <code>test_other_reviewers_can_view_an_assigned_case_but_only_the_owner_decides</code>)</td>
+<td><strong>403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER</strong>; nothing changes. REVIEWER-2 can still open the case read-only.</td>
 </tr>
 <tr>
 <td>R3.11</td>
 <td>Try in SQL: <code>update cases set status='affirm' where status='ready_for_review'</code></td>
 <td>Rejected by the database: <em>case status must match the decision recorded in case_metadata</em>.</td>
+</tr>
+<tr>
+<td>R3.12</td>
+<td>Do this before R3.5. As <code>admin1</code> reassign PA-1002 to REVIEWER-2 (reason required). Then try to decide it as REVIEWER-2 and as REVIEWER-1</td>
+<td>REVIEWER-2 now has it under <strong>My cases</strong> and can decide it. REVIEWER-1 can still view it (<strong>All cases</strong>) but the decision panel is gone and the API returns <strong>403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER</strong>. Reassign it back to REVIEWER-1 afterwards.</td>
 </tr>
 </tbody>
 </table>
@@ -2226,7 +2248,7 @@ Clicking a case replaces the list with the <strong>details page</strong>: everyt
 <h3 id="53-case-detail-and-assignment">5.3 Case detail and assignment</h3>
 <p><strong>Detail shows:</strong> submitted by, physician, requester, patient, diagnosis, service date, assigned reviewer, <strong>Open PDF</strong>, procedure table (with decisions and reasons), then (if decided) the letter panel, both letters and the audit trail.</p>
 <p><strong>Assign / Reassign</strong> (undecided cases only): choose a reviewer (each shows their open count), type a <strong>reason</strong>, click the button. Backend <code>POST /v1/admin/cases/{id}/assign</code>: lock the case; reject if decided;
-reviewer must be an active reviewer; reject if already theirs; <strong>reject if that reviewer treats the patient</strong>; update <code>case_metadata.assigned_reviewer_id/assigned_by/assigned_at</code>; audit <code>assigned</code>
+reviewer must be an active reviewer; reject if already theirs (any other active reviewer is allowed, with no patient check); update <code>case_metadata.assigned_reviewer_id/assigned_by/assigned_at</code>; audit <code>assigned</code>
 (first time) or <code>reassigned</code> (with from/to reviewer and your reason).</p>
 <table>
 <thead>
@@ -2249,8 +2271,8 @@ reviewer must be an active reviewer; reject if already theirs; <strong>reject if
 </tr>
 <tr>
 <td>A3.3</td>
-<td>PA-1000 → assign to <strong>REVIEWER-2</strong></td>
-<td>Red: <em>This reviewer treats the patient and may not review the case.</em> (conflict of interest)</td>
+<td>PA-1002 → <strong>Reassign</strong> to <strong>REVIEWER-2</strong> with a reason</td>
+<td>Allowed: any active reviewer can be assigned any case. REVIEWER-1 can still view PA-1002 but can no longer decide it; REVIEWER-2 now can (see R3.12). Reassign back to REVIEWER-1 afterwards.</td>
 </tr>
 <tr>
 <td>A3.4</td>
@@ -2899,8 +2921,8 @@ Decision by procedure:
 <h3 id="reviewer-portal">Reviewer portal</h3>
 <ul>
 <li>&#9744; <strong>R1.1</strong> REVIEWER-1: Queue 3, My cases 1</li>
-<li>&#9744; <strong>R1.2-R1.3</strong> REVIEWER-2 never sees MEMBER-1A's case (UI and API 404)</li>
-<li>&#9744; <strong>R1.4-R1.6</strong> REVIEWER-3's lists; PDF opens; others' work is private</li>
+<li>&#9744; <strong>R1.2-R1.4</strong> Every reviewer sees every unassigned case; another reviewer's case is viewable (200) but not claimable (409)</li>
+<li>&#9744; <strong>R1.5-R1.7</strong> PDF opens; All cases tab is read-only; decision panel only for the assigned reviewer</li>
 <li>&#9744; <strong>R2.1</strong> Claim moves a case to My cases</li>
 <li>&#9744; <strong>R2.2</strong> Two reviewers race: exactly one wins</li>
 <li>&#9744; <strong>R2.3-R2.4</strong> Re-claim is a no-op; audit row written</li>
@@ -2908,13 +2930,14 @@ Decision by procedure:
 <li>&#9744; <strong>R3.2-R3.4</strong> Non-affirm validations and success; reasons on provider letter only</li>
 <li>&#9744; <strong>R3.5-R3.6</strong> Dismissal validations and success; no UTN</li>
 <li>&#9744; <strong>R3.7-R3.8</strong> Final decisions; must claim first</li>
-<li>&#9744; <strong>R3.9-R3.11</strong> Audit row, conflict re-check at decision time, DB refuses forged status</li>
+<li>&#9744; <strong>R3.9-R3.11</strong> Audit row, other reviewer's decision attempt refused (403), DB refuses forged status</li>
+<li>&#9744; <strong>R3.12</strong> Admin reassignment flips who can decide</li>
 </ul>
 <h3 id="admin-portal">Admin portal</h3>
 <ul>
 <li>&#9744; <strong>A1.1</strong> Workload numbers</li>
 <li>&#9744; <strong>A2.1-A2.7</strong> Table, filters, search, UTN search, Submitted by</li>
-<li>&#9744; <strong>A3.1-A3.6</strong> Assign, reassign, conflict refused, same reviewer refused, reason required, decided cases not reassignable</li>
+<li>&#9744; <strong>A3.1-A3.6</strong> Assign, reassign to any reviewer, same reviewer refused, reason required, decided cases not reassignable</li>
 <li>&#9744; <strong>A4.1-A4.2</strong> Held panel; provider and member see nothing yet</li>
 <li>&#9744; <strong>A4.3-A4.7</strong> Send letters; fax queued then sent; provider and member now see outcome; fax PDF on disk; audit row</li>
 <li>&#9744; <strong>A4.8-A4.10</strong> No second release; no release before decision; reviewer cannot release</li>
@@ -3015,12 +3038,6 @@ Decision by procedure:
 <td><code>facility_patients</code></td>
 <td>link</td>
 <td>Which patients a facility may submit for</td>
-<td>seed</td>
-</tr>
-<tr>
-<td><code>reviewer_patient_relationships</code></td>
-<td>link</td>
-<td>Reviewer treats patient, so <strong>may not review</strong></td>
 <td>seed</td>
 </tr>
 <tr>
@@ -3195,7 +3212,7 @@ Every route requires one named permission; anything else returns 403.</p>
 </tr>
 <tr>
 <td>Reviewer</td>
-<td><code>GET /v1/reviewer/queue</code> · <code>/cases</code> · <code>/cases/{id}</code></td>
+<td><code>GET /v1/reviewer/queue</code> · <code>/cases</code> (<code>?scope=all</code> for every case, read-only) · <code>/cases/{id}</code> (any case)</td>
 <td>Lists and detail</td>
 </tr>
 <tr>
@@ -3283,7 +3300,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <p>Error codes and their fixes appear in the red error boxes in the UI and in every error response (<code>code</code>, <code>message</code>, <code>fix</code>, <code>tracking_id</code>).</p>
 <hr />
 <h2 id="12-automated-tests-reset-and-troubleshooting">12. Automated tests, reset and troubleshooting</h2>
-<p><code>make test</code> runs <strong>380 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
+<p><code>make test</code> runs <strong>384 tests</strong> in about 15 seconds against a throwaway database built by the real migrations (so triggers and CHECKs are tested too).</p>
 <table>
 <thead>
 <tr>
@@ -3311,7 +3328,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><code>test_review.py</code></td>
 <td>19</td>
-<td>Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, conflict rules, audit, workload</td>
+<td>Queue, atomic claim, assign/reassign, affirm/non-affirm/dismissal, UTNs, finality, view-only access for other reviewers, only the assigned reviewer decides, audit, workload</td>
 </tr>
 <tr>
 <td><code>test_release.py</code></td>
@@ -3346,7 +3363,7 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><code>test_case_details.py</code></td>
 <td>13</td>
-<td>Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, filter options never include patients a reviewer treats, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release)</td>
+<td>Admin folders (unassigned → open → affirmed / non-affirmed / dismissed), CPT filter, case-ID search, physician / facility / status filters in every portal, search never confirms a held UTN, detail pages carry creator, facility, place and date of service, reviewer and timeline (and hide the review from providers until release)</td>
 </tr>
 <tr>
 <td><code>test_auth.py</code></td>
@@ -3488,10 +3505,6 @@ Every route requires one named permission; anything else returns 403.</p>
 <tr>
 <td><strong>Idempotency key</strong></td>
 <td>A client-chosen id that makes a retried request safe</td>
-</tr>
-<tr>
-<td><strong>Conflict of interest</strong></td>
-<td>A reviewer who treats the patient may never review that patient's case</td>
 </tr>
 <tr>
 <td><strong>PHI</strong></td>

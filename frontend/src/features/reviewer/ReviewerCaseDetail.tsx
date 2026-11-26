@@ -1,4 +1,4 @@
-// A reviewer's case page: claim it, decide it.
+// A reviewer's case page: claim it and decide it, or just read it when it belongs to someone else.
 
 import { useState } from "react";
 
@@ -157,7 +157,10 @@ export function ReviewerCaseDetail({
         )}
         {mine && <DecisionPanel c={c} onDone={onChanged} onGone={onGone} />}
         {!decided && c.assigned_reviewer_id && !mine && (
-          <p className="muted">This case is assigned to {c.assigned_reviewer_name ?? "another reviewer"}.</p>
+          <p className="muted">
+            This case is assigned to {c.assigned_reviewer_name ?? "another reviewer"}. You can read it, but only they
+            can decide it. An admin can reassign it.
+          </p>
         )}
         {decided && (
           <p className="muted" style={{ margin: 0 }}>

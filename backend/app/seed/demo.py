@@ -6,10 +6,10 @@
 
 Each person exists to exercise one rule (see docs/MANUAL_TEST_SCENARIOS.md for the full list):
 
-    PHYSICIAN-1A  Part A and B approved           MEMBER-1A  active coverage (REVIEWER-2 treats this patient)
+    PHYSICIAN-1A  Part A and B approved           MEMBER-1A  active coverage
     PHYSICIAN-1B  Part A only                     MEMBER-1B  coverage ends in two months (inclusive end date)
     PHYSICIAN-1C  Part B enrollment still pending MEMBER-1C  no coverage on file
-    PHYSICIAN-2A  Part B approved                 MEMBER-2A  active coverage (REVIEWER-3 treats this patient)
+    PHYSICIAN-2A  Part B approved                 MEMBER-2A  active coverage
     PHYSICIAN-2B  Part B enrollment expired       MEMBER-2B  coverage expired
     PHYSICIAN-2C  Part B approved, NO fax number  MEMBER-2C  coverage starts in the future
 
@@ -33,7 +33,6 @@ from app.models import (
     Physician,
     ProviderEnrollment,
     Requester,
-    ReviewerPatientRelationship,
     User,
 )
 from app.models.enums import Role
@@ -121,9 +120,6 @@ USERS = {
     "f1_billing": (Role.PROVIDER_OFFICE, "FACILITY-1 billing", "facility1.billing", "f1"),
     "f2_frontdesk": (Role.PROVIDER_OFFICE, "FACILITY-2 front desk", "facility2.frontdesk", "f2"),
 }
-
-# reviewers who TREAT a patient can never be assigned, claim or decide that patient's cases
-TREATS = {"reviewer2": ["1a"], "reviewer3": ["2a"]}
 
 
 def _coverage(kind: str, today: date) -> list[Coverage]:
@@ -252,11 +248,5 @@ def seed_demo_data(session: Session, today: date) -> Seeded:
             session.add(cov)
         session.add(FacilityPatient(facility_id=facilities[fkey].id, member_id=member.id))
         members[key] = member
-    session.flush()
-    session.add_all(
-        ReviewerPatientRelationship(reviewer_id=users[r].id, member_id=members[m].id)
-        for r, keys in TREATS.items()
-        for m in keys
-    )
     session.flush()
     return Seeded(users, facilities, physicians, members, requesters)

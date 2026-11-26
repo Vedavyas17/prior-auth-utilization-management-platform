@@ -37,7 +37,7 @@ PROVIDER PORTAL (wizard)                                   REVIEWER / ADMIN PORT
                  facilities ─┬─ office_staff ── users
  physicians ─ facility_physicians
  provider_enrollments (Medicare Part A / B, for a facility OR a physician)
- members ── coverages        facility_patients        reviewer_patient_relationships
+ members ── coverages        facility_patients
  requesters (per facility)   procedure_codes          diagnosis_codes
                       │
         eligibility_checks (step 1 / 2 evidence)    documents (step 4)
@@ -99,13 +99,15 @@ Rejected submissions (no case exists) go to `submission_attempts` with the exact
 `tracking_id` the provider was given. Failed eligibility checks are stored too.
 
 ### 5. Races are decided by the database
-* **Claim**: one conditional `UPDATE ... WHERE assigned_reviewer_id IS NULL AND NOT treats_patient(me)` (tested with real threads).
+* **Claim**: one conditional `UPDATE ... WHERE assigned_reviewer_id IS NULL ` (tested with real threads).
 * **Decide / assign**: `SELECT ... FOR UPDATE` on the `case_metadata` row serialises them.
 * **Idempotent create**: `Idempotency-Key` + a transaction-scoped advisory lock.
 
-### 6. Conflict of interest at four points
-Queue (hidden), claim (atomic predicate), **decision time** (re-checked: a treating relationship can appear after
-assignment), admin assign (target validated). Conflicted reviewers get `404`, never confirming the case or its PDF exist.
+### 6. Who can decide a case
+1. Reviewers have no link to physicians, facilities or patients. Any reviewer can claim any unassigned case, and an admin can assign any case to any active reviewer. There is no conflict-of-interest check.
+2. The Queue shows every unassigned, undecided case to every reviewer.
+3. Once a case is assigned, only that reviewer can make the final decision. Every other reviewer can still view it (detail, PDF, letters once decided) read-only; a decision attempt returns `403 CASE_ASSIGNED_TO_ANOTHER_REVIEWER`. Claiming someone else's case is `409 CASE_NOT_AVAILABLE`; deciding an unassigned case is `409 CASE_NOT_ASSIGNED`.
+4. An admin can reassign before the decision (reason required, audited). The old reviewer keeps read-only access; only the new one can decide. Decided cases are final and cannot be reassigned.
 
 ### 6b. Medicare part and physician affiliation are enforced at three layers
 The provider picks Part A or B for a case. The server requires the facility **and** the physician to hold an approved enrollment of that part, and the physician to be part of the

@@ -1,6 +1,6 @@
 # Entity-relationship diagrams
 
-Generated from the live database by `make er-diagram`: **27 tables, 253 columns, 59 foreign keys**. Do not edit by hand; re-run the script after a migration.
+Generated from the live database by `make er-diagram`: **26 tables, 251 columns, 57 foreign keys**. Do not edit by hand; re-run the script after a migration.
 
 ## How to read it
 
@@ -15,7 +15,7 @@ Generated from the live database by `make er-diagram`: **27 tables, 253 columns,
 |---|---|
 | **FACT** | `case_metadata`, `case_procedures`, `cases`, `documents`, `eligibility_checks`, `letter_deliveries`, `letter_releases`, `letters` |
 | **DIM** | `coverages`, `diagnosis_codes`, `facilities`, `members`, `physicians`, `procedure_codes`, `provider_enrollments`, `requesters`, `users` |
-| **BRIDGE** | `facility_patients`, `facility_physicians`, `office_staff`, `procedure_diagnosis_pairs`, `reviewer_patient_relationships` |
+| **BRIDGE** | `facility_patients`, `facility_physicians`, `office_staff`, `procedure_diagnosis_pairs` |
 | **AUDIT** | `audit_events`, `registry_events`, `submission_attempts` |
 | **WORKFLOW** | `facility_requests` |
 | **META** | `alembic_version` |
@@ -83,7 +83,6 @@ flowchart LR
   facility_physicians["<b>facility_physicians</b><br/>BRIDGE<br/>PK facility_id, physician_id"]:::bridge
   facility_patients["<b>facility_patients</b><br/>BRIDGE<br/>PK facility_id, member_id"]:::bridge
   office_staff["<b>office_staff</b><br/>BRIDGE<br/>PK user_id"]:::bridge
-  reviewer_patient_relationships["<b>reviewer_patient_relationships</b><br/>BRIDGE<br/>PK reviewer_id, member_id"]:::bridge
   procedure_diagnosis_pairs["<b>procedure_diagnosis_pairs</b><br/>BRIDGE<br/>PK procedure_code, diagnosis_code"]:::bridge
   letters["<b>letters</b><br/>FACT<br/>PK id"]:::fact
   letter_releases["<b>letter_releases</b><br/>FACT<br/>PK case_id"]:::fact
@@ -101,7 +100,6 @@ flowchart LR
   facility_patients -->|"facility_id"| facilities
   facility_patients -->|"member_id"| members
   office_staff -->|"facility_id"| facilities
-  reviewer_patient_relationships -->|"member_id"| members
   procedure_diagnosis_pairs -->|"diagnosis_code"| diagnosis_codes
   procedure_diagnosis_pairs -->|"procedure_code"| procedure_codes
   letters -->|"case_id"| cases
@@ -571,23 +569,17 @@ erDiagram
         timestamp locked_until "null"
         integer token_version
     }
-    reviewer_patient_relationships["reviewer_patient_relationships · BRIDGE"] {
-        uuid reviewer_id PK,FK
-        uuid member_id PK,FK
-    }
     facilities ||--o{ facility_patients : "facility_id"
     facilities ||--o{ facility_physicians : "facility_id"
     facility_physicians |o--o{ facility_patients : "facility_id, approved_by_physician_id"
     members ||--o{ coverages : "member_id"
     members ||--o{ facility_patients : "member_id"
-    members ||--o{ reviewer_patient_relationships : "member_id"
     physicians ||--o{ facility_physicians : "physician_id"
     users |o--o{ facility_patients : "approved_by_user_id"
     users |o--o{ facility_physicians : "decided_by_user_id"
     users |o--o{ facility_physicians : "facility_approved_by_user_id"
     users |o--o{ facility_physicians : "requested_by_user_id"
     users |o--o| members : "user_id"
-    users ||--o{ reviewer_patient_relationships : "reviewer_id"
 ```
 
 ## 5. Codes: CPT / HCPCS, ICD-10 and which diagnoses fit which procedure
@@ -815,8 +807,6 @@ erDiagram
 | `registry_events` | `actor_user_id` | `users(id)` | yes | many-to-one |
 | `registry_events` | `facility_id` | `facilities(id)` | yes | many-to-one |
 | `requesters` | `facility_id` | `facilities(id)` | no | many-to-one |
-| `reviewer_patient_relationships` | `member_id` | `members(id)` | no | many-to-one |
-| `reviewer_patient_relationships` | `reviewer_id` | `users(id)` | no | many-to-one |
 | `submission_attempts` | `case_id` | `cases(id)` | yes | many-to-one |
 | `submission_attempts` | `facility_id` | `facilities(id)` | yes | many-to-one |
 | `submission_attempts` | `user_id` | `users(id)` | no | many-to-one |

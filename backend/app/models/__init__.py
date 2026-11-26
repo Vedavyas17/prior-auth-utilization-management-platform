@@ -23,7 +23,6 @@ from app.models.tables import (
     ProviderEnrollment,
     RegistryEvent,
     Requester,
-    ReviewerPatientRelationship,
     SubmissionAttempt,
     User,
 )
@@ -53,7 +52,6 @@ __all__ = [
     "ProviderEnrollment",
     "RegistryEvent",
     "Requester",
-    "ReviewerPatientRelationship",
     "SubmissionAttempt",
     "User",
 ]

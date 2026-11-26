@@ -172,15 +172,20 @@ def test_the_first_case_gets_a_pa_number_from_1000_and_a_unique_id(dclient, who)
     assert second["facility_name"] == "FACILITY-2" and second["unique_id"] != case["unique_id"]
 
 
-def test_reviewer_conflicts_follow_the_treating_relationships(dclient, who):
-    c1 = make_case(dclient, who, "f1_frontdesk", "f1", "1a", "1a")  # MEMBER-1A is treated by REVIEWER-2
-    c2 = make_case(dclient, who, "f2_frontdesk", "f2", "2a", "2a")  # MEMBER-2A is treated by REVIEWER-3
+def test_every_reviewer_sees_the_queue_but_only_the_assigned_one_decides(dclient, who):
+    c1 = make_case(dclient, who, "f1_frontdesk", "f1", "1a", "1a")
+    c2 = make_case(dclient, who, "f2_frontdesk", "f2", "2a", "2a")
     q = lambda r: {x["case_number"] for x in dclient.get("/v1/reviewer/queue", headers=who(r)).json()["items"]}  # noqa: E731
-    assert q("reviewer1") == {c1["case_number"], c2["case_number"]}
-    assert q("reviewer2") == {c2["case_number"]}  # never sees MEMBER-1A's case
-    assert q("reviewer3") == {c1["case_number"]}
-    assert dclient.post(f"/v1/reviewer/cases/{c1['id']}/claim", headers=who("reviewer2")).status_code in (403, 404)
+    for reviewer in ("reviewer1", "reviewer2", "reviewer3"):
+        assert q(reviewer) == {c1["case_number"], c2["case_number"]}
     assert dclient.post(f"/v1/reviewer/cases/{c1['id']}/claim", headers=who("reviewer1")).status_code == 200
+    # REVIEWER-2 can open the case REVIEWER-1 holds, but cannot decide it
+    assert dclient.get(f"/v1/reviewer/cases/{c1['id']}", headers=who("reviewer2")).status_code == 200
+    decision = {"decision": "affirm"}
+    assert (
+        dclient.post(f"/v1/reviewer/cases/{c1['id']}/decision", headers=who("reviewer2"), json=decision).status_code
+        == 403
+    )
 
 
 def test_the_physician_without_a_fax_number_gives_a_failed_delivery(dclient, who, db, settings):
