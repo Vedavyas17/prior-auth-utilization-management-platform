@@ -3193,6 +3193,12 @@ Decision by procedure:
 <td>create, claim/assign, decision</td>
 </tr>
 <tr>
+<td><strong><code>case_overview</code></strong></td>
+<td><strong>view (read-only)</strong></td>
+<td>One readable row per case for anyone looking at the database directly: case number, status, request type, the case it challenges, priority, UTN, submission ID, facility and physician NPI and name, the member's MBI and name, diagnosis, Medicare part, place and date of service, requester, who submitted it, the PDF name, assigned reviewer, decided by, decision and the key timestamps. <code>SELECT * FROM case_overview;</code></td>
+<td></td>
+</tr>
+<tr>
 <td><code>case_procedures</code></td>
 <td>fact lines</td>
 <td>Primary + additional CPT/HCPCS, units, <strong>modifier</strong>, per-line decision, reason and <strong>decision date</strong></td>

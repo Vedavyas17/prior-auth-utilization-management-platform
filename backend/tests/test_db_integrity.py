@@ -157,3 +157,16 @@ def test_case_metadata_stores_the_readable_values_not_only_the_ids(client, auth,
 def test_the_readable_values_cannot_be_changed_afterwards(db, undecided):
     for column in ("facility_npi", "physician_npi", "member_number", "case_number", "member_name"):
         must_fail(db, f"UPDATE case_metadata SET {column} = 'X' WHERE case_id = :c", c=undecided["id"])
+
+
+def test_the_case_overview_view_reads_like_a_report(client, auth, db):
+    case = created(client, auth)
+    row = (
+        db.execute(text("SELECT * FROM case_overview WHERE case_number = :n"), {"n": case["case_number"]})
+        .mappings()
+        .one()
+    )
+    assert row["status"] == "ready_for_review" and row["request_type"] == "Initial" and row["challenges_case"] is None
+    assert row["facility_name"] == "Pine Tree Regional Medical Center" and row["mbi"] == "1EG4TE5MK73"
+    assert row["physician_name"] == "Dr. Naomi Hartwell" and str(row["date_of_service"]) == "2026-12-15"
+    assert list(row.keys())[0] == "case_number"  # readable values first
