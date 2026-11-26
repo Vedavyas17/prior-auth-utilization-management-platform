@@ -8,11 +8,29 @@ A prior-authorization system for a fictional health plan. Three portals sit on o
 
 Every step is audited, and the rules that matter are enforced by the database as well as the code. All data is synthetic.
 
-**Stack:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic (database migrations), PostgreSQL 16. React 19, TypeScript, Vite (frontend dev server and build).
+**Stack:** Python 3.12+, FastAPI, SQLAlchemy 2, Alembic (database migrations), PostgreSQL 16. React 19, TypeScript, Vite (frontend dev server and build).
 
 ## How it works
 
 ![How a request flows through the system, and the tech stack behind it](docs/architecture.png)
+
+**Reading the diagram**
+
+1. A provider starts a request in the wizard as an **Initial** request, or as a **Resubmission** that quotes a UTN.
+2. The facility, physician, member and clinical details are checked against the business rules; the database enforces them again.
+3. The case is created (PA-1000 and up). For 15 days no new initial case is accepted for the same facility, physician, member and CPT.
+4. An admin assigns the case, or a reviewer claims it. It then shows as **In review**.
+5. Only the assigned reviewer decides: affirm, non-affirm or dismiss. Any other reviewer can read the case.
+6. The decision letters are held until an admin approves them and sends them (the fax to the physician is simulated).
+7. The provider sees the outcome, the UTN and the letter PDF.
+8. **Resubmission:** after a non-affirm, the provider can file a new request with that case's UTN: same facility, physician and member, a date of service from the day after the case was created, within 15 days, once per UTN. A further non-affirm is challenged with the resubmission's own UTN, and the loop repeats.
+
+**Also in the system** (the four boxes under the flow)
+
+- **Sign-in and access:** password sign-in gives a signed token with a role; every route checks it. Each facility sees only itself. Admins see a member only once a case exists for them. Members have a read-only API but no portal.
+- **Registry approvals:** a facility is requested and approved by an admin; a physician is approved by the facility, then by an admin; a member is approved by the facility or one of its physicians. Facility staff add coverage for their own members.
+- **Audit and support:** every step is an append-only audit row; every request has a tracking ID, rejected submissions are kept and searchable, and the `case_overview` view gives one readable row per case.
+- **Letters and UTN:** affirm and non-affirm issue a UTN; both letters are written when the decision is made and held until a second person (an admin) sends them; the fax goes out through an outbox (simulated today).
 
 More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -29,9 +47,9 @@ Fixed values live in one file per side: `backend/app/constants.py` and `frontend
 
 ## How to run it
 
-**You need:** Python 3.12, Node 20 or newer, and Docker (for Postgres). Run every command from the repository root.
+**You need:** Python 3.12 or newer, Node 20 or newer, and Docker (for Postgres). Run every command from the repository root.
 
-- **Python 3.12.** `make setup` calls `python3.12`, so that exact command must work in your terminal. Check with `python3.12 --version`. If it isn't found, install 3.12 (for example with `pyenv install 3.12`) and put it on your `PATH`, for instance `PATH=$HOME/.pyenv/versions/3.12.13/bin:$PATH make setup`. Other Python versions are not supported.
+- **Python 3.12 or newer.** `make setup` uses `python3`; check with `python3 --version`. The project is developed on 3.12 and the full test suite also passes on 3.14. To use a different interpreter, run for example `make setup PYTHON=python3.13`. If your version is older than 3.12, `make setup` stops with a clear message.
 - **Docker must be running** before `make db`.
 - **Three ports must be free:** 5432 (PostgreSQL), 8100 (API) and 5173 (UI). If another PostgreSQL or a second copy of this project is already using 5432, stop it first (for example `docker compose stop db` in the other copy), or `make db` will fail.
 

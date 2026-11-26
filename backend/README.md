@@ -27,4 +27,4 @@ backend/
 * **Authorisation:** every route declares exactly one permission via `require(...)`; a test fails if a route does not. Row-level scoping lives in one function, `services/visibility.py`.
 * **The database is the last line of defence:** CHECK constraints, foreign keys and triggers (immutable decided cases, append-only audit, approved-physician-only cases) back up the service rules.
 * **Migrations are forward-only** and are never run at app start (see the root README, "Running on AWS").
-* **Style:** Python 3.12, type hints throughout, `ruff` (lint + format, 120 columns). `make format` fixes, `make lint` checks.
+* **Style:** Python 3.12 or newer, type hints throughout, `ruff` (lint + format, 120 columns). `make format` fixes, `make lint` checks.

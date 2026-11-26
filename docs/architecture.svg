@@ -1,106 +1,152 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 810" font-family="'Chalkboard SE','Bradley Hand','Segoe Print','Comic Sans MS',cursive">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 1168" font-family="'Chalkboard SE','Bradley Hand','Segoe Print','Comic Sans MS',cursive">
 <defs>
 <marker id="a" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M2,2 L10,6 L2,10" fill="none" stroke="#1b1b1b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
 <filter id="rough" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter>
 </defs>
-<rect width="1720" height="810" fill="#fff"/>
-<g filter="url(#rough)" stroke-linecap="round">
-<rect x="30" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="217" y1="234.0" x2="271" y2="234.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
-<rect x="275" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="462" y1="234.0" x2="516" y2="234.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
-<rect x="520" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="707" y1="234.0" x2="761" y2="234.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
-<rect x="765" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="952" y1="234.0" x2="1006" y2="234.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
-<rect x="1010" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="1197" y1="234.0" x2="1251" y2="234.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
-<rect x="1255" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="1442" y1="234.0" x2="1496" y2="234.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
-<rect x="1500" y="196" width="185" height="76" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<rect x="275" y="36" width="185" height="70" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="367.5" y1="108" x2="367.5" y2="193" stroke="#1b1b1b" stroke-width="2.4" marker-start="url(#a)" marker-end="url(#a)"/>
-<rect x="520" y="356" width="185" height="70" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="612.5" y1="275" x2="612.5" y2="354" stroke="#1b1b1b" stroke-width="2.4" marker-start="url(#a)" marker-end="url(#a)"/>
-<rect x="1255" y="36" width="185" height="70" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
-<line x1="1347.5" y1="193" x2="1347.5" y2="108" stroke="#1b1b1b" stroke-width="2.4" stroke-dasharray="7 6" marker-end="url(#a)"/>
+<rect width="1720" height="1168" fill="#fff"/>
+<g filter="url(#rough)" stroke-linecap="round" stroke-linejoin="round">
+<rect x="30" y="20" width="530" height="80" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<rect x="595" y="20" width="530" height="80" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<rect x="1160" y="20" width="530" height="80" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<rect x="30" y="240" width="185" height="116" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="217" y1="298.0" x2="271" y2="298.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
+<rect x="275" y="240" width="185" height="116" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="462" y1="298.0" x2="516" y2="298.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
+<rect x="520" y="240" width="185" height="116" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="707" y1="298.0" x2="761" y2="298.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
+<rect x="765" y="240" width="185" height="116" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="952" y1="298.0" x2="1006" y2="298.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
+<rect x="1010" y="240" width="185" height="116" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="1197" y1="298.0" x2="1251" y2="298.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
+<rect x="1255" y="240" width="185" height="116" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="1442" y1="298.0" x2="1496" y2="298.0" stroke="#1b1b1b" stroke-width="2.4" marker-end="url(#a)"/>
+<rect x="1500" y="240" width="185" height="116" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<rect x="275" y="134" width="185" height="72" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="367.5" y1="208" x2="367.5" y2="237" stroke="#1b1b1b" stroke-width="2.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="520" y="418" width="185" height="72" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="612.5" y1="359" x2="612.5" y2="416" stroke="#1b1b1b" stroke-width="2.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="1255" y="134" width="185" height="72" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="1347.5" y1="237" x2="1347.5" y2="208" stroke="#1b1b1b" stroke-width="2.4" stroke-dasharray="7 6" marker-end="url(#a)"/>
+<rect x="560" y="524" width="600" height="104" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6" stroke-dasharray="7 6"/>
+<polyline points="1592.5,359 1592.5,576.0 1164,576.0" fill="none" stroke="#1b1b1b" stroke-width="2.4" stroke-dasharray="7 6" marker-end="url(#a)"/>
+<polyline points="558,576.0 122.5,576.0 122.5,360" fill="none" stroke="#1b1b1b" stroke-width="2.4" stroke-dasharray="7 6" marker-end="url(#a)"/>
+<rect x="30" y="678" width="395" height="118" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<rect x="451" y="678" width="395" height="118" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<rect x="872" y="678" width="395" height="118" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<rect x="1293" y="678" width="395" height="118" rx="16" fill="#fff" stroke="#1b1b1b" stroke-width="2.6"/>
+<line x1="40" y1="856" x2="1680" y2="856" stroke="#bbb" stroke-width="1.5" stroke-dasharray="3 7"/>
+<rect x="20" y="918" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="360" y="918" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="700" y="918" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1040" y="918" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1380" y="918" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="20" y="1038" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="360" y="1038" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="700" y="1038" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1040" y="1038" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
+<rect x="1380" y="1038" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
 </g>
 <g fill="#1b1b1b">
-<text x="122.5" y="221.0" text-anchor="middle" font-size="15">Provider submits</text>
-<text x="122.5" y="239.0" text-anchor="middle" font-size="15">request in the</text>
-<text x="122.5" y="257.0" text-anchor="middle" font-size="15">4-step wizard</text>
-<text x="367.5" y="221.0" text-anchor="middle" font-size="15">Check eligibility:</text>
-<text x="367.5" y="239.0" text-anchor="middle" font-size="15">facility, physician,</text>
-<text x="367.5" y="257.0" text-anchor="middle" font-size="15">member, clinical</text>
-<text x="612.5" y="221.0" text-anchor="middle" font-size="15">Create the case</text>
-<text x="612.5" y="239.0" text-anchor="middle" font-size="15">PA-1000 and up,</text>
-<text x="612.5" y="257.0" text-anchor="middle" font-size="15">ready for review</text>
-<text x="857.5" y="221.0" text-anchor="middle" font-size="15">Admin assigns, or</text>
-<text x="857.5" y="239.0" text-anchor="middle" font-size="15">a reviewer claims</text>
-<text x="857.5" y="257.0" text-anchor="middle" font-size="15">it from the queue</text>
-<text x="1102.5" y="221.0" text-anchor="middle" font-size="15">Reviewer decides:</text>
-<text x="1102.5" y="239.0" text-anchor="middle" font-size="15">affirm, non-affirm</text>
-<text x="1102.5" y="257.0" text-anchor="middle" font-size="15">or dismiss</text>
-<text x="1347.5" y="221.0" text-anchor="middle" font-size="15">Admin approves</text>
-<text x="1347.5" y="239.0" text-anchor="middle" font-size="15">the held letters</text>
-<text x="1347.5" y="257.0" text-anchor="middle" font-size="15">and sends them</text>
-<text x="1592.5" y="221.0" text-anchor="middle" font-size="15">Provider sees the</text>
-<text x="1592.5" y="239.0" text-anchor="middle" font-size="15">outcome, UTN and</text>
-<text x="1592.5" y="257.0" text-anchor="middle" font-size="15">letter PDF</text>
-<text x="367.5" y="58.0" text-anchor="middle" font-size="14">Business rules</text>
-<text x="367.5" y="76.0" text-anchor="middle" font-size="14">(eligibility, duplicates,</text>
-<text x="367.5" y="94.0" text-anchor="middle" font-size="14">unit limits)</text>
-<text x="612.5" y="378.0" text-anchor="middle" font-size="14">PostgreSQL</text>
-<text x="612.5" y="396.0" text-anchor="middle" font-size="14">(constraints, triggers,</text>
-<text x="612.5" y="414.0" text-anchor="middle" font-size="14">audit trail)</text>
-<text x="1347.5" y="67.0" text-anchor="middle" font-size="14">Fax to physician</text>
-<text x="1347.5" y="85.0" text-anchor="middle" font-size="14">(simulated today)</text>
-</g>
-<text x="860.0" y="474" text-anchor="middle" font-size="14" fill="#555">Every step is written to the audit trail. Decision letters stay held until an admin approves them.</text>
-<line x1="40" y1="496" x2="1680" y2="496" stroke="#bbb" stroke-width="1.5" stroke-dasharray="3 7"/>
-<g filter="url(#rough)">
-<rect x="20" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="360" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="700" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="1040" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="1380" y="560" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="20" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="360" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="700" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="1040" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-<rect x="1380" y="680" width="320" height="98" rx="14" fill="#fff" stroke="#1b1b1b" stroke-width="2.4"/>
-</g>
-<g fill="#1b1b1b">
-<text x="860" y="522" text-anchor="middle" font-size="22" font-weight="bold">Tech stack: what is used, and where</text>
-<text x="180.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">React 19 + TypeScript</text>
-<text x="180.0" y="618" text-anchor="middle" font-size="13.5">Browser UI: the wizard, case lists</text>
-<text x="180.0" y="637" text-anchor="middle" font-size="13.5">and the three portals</text>
-<text x="520.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">Vite</text>
-<text x="520.0" y="618" text-anchor="middle" font-size="13.5">Dev server (proxies /api to the API)</text>
-<text x="520.0" y="637" text-anchor="middle" font-size="13.5">and the production build</text>
-<text x="860.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">FastAPI</text>
-<text x="860.0" y="618" text-anchor="middle" font-size="13.5">REST API with one router per portal,</text>
-<text x="860.0" y="637" text-anchor="middle" font-size="13.5">interactive docs at /docs</text>
-<text x="1200.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">pydantic v2</text>
-<text x="1200.0" y="618" text-anchor="middle" font-size="13.5">Validates every request and shapes</text>
-<text x="1200.0" y="637" text-anchor="middle" font-size="13.5">each response per audience</text>
-<text x="1540.0" y="590" text-anchor="middle" font-size="16" font-weight="bold">SQLAlchemy 2 + psycopg 3</text>
-<text x="1540.0" y="618" text-anchor="middle" font-size="13.5">How the services read and write</text>
-<text x="1540.0" y="637" text-anchor="middle" font-size="13.5">PostgreSQL</text>
-<text x="180.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">PostgreSQL 16</text>
-<text x="180.0" y="738" text-anchor="middle" font-size="13.5">Stores cases; CHECKs and triggers</text>
-<text x="180.0" y="757" text-anchor="middle" font-size="13.5">enforce the rules and audit trail</text>
-<text x="520.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">Alembic</text>
-<text x="520.0" y="738" text-anchor="middle" font-size="13.5">Versioned schema migrations</text>
-<text x="520.0" y="757" text-anchor="middle" font-size="13.5">(0001 to 0011)</text>
-<text x="860.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">PyJWT + scrypt</text>
-<text x="860.0" y="738" text-anchor="middle" font-size="13.5">Signed sign-in tokens and</text>
-<text x="860.0" y="757" text-anchor="middle" font-size="13.5">password hashing</text>
-<text x="1200.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">fpdf2</text>
-<text x="1200.0" y="738" text-anchor="middle" font-size="13.5">Builds the decision-letter PDFs</text>
-<text x="1200.0" y="757" text-anchor="middle" font-size="13.5">for providers and members</text>
-<text x="1540.0" y="710" text-anchor="middle" font-size="16" font-weight="bold">Docker</text>
-<text x="1540.0" y="738" text-anchor="middle" font-size="13.5">Runs PostgreSQL locally</text>
-<text x="1540.0" y="757" text-anchor="middle" font-size="13.5">(docker compose)</text>
+<text x="295.0" y="47.0" text-anchor="middle" font-size="14" font-weight="bold">Provider portal</text>
+<text x="295.0" y="65.0" text-anchor="middle" font-size="14">Request wizard, own cases, own physicians and members</text>
+<text x="295.0" y="83.0" text-anchor="middle" font-size="14">(with coverage), resubmissions</text>
+<text x="860.0" y="47.0" text-anchor="middle" font-size="14" font-weight="bold">Reviewer portal</text>
+<text x="860.0" y="65.0" text-anchor="middle" font-size="14">Queue, my cases, all cases (read-only),</text>
+<text x="860.0" y="83.0" text-anchor="middle" font-size="14">decide the cases assigned to you</text>
+<text x="1425.0" y="47.0" text-anchor="middle" font-size="14" font-weight="bold">Admin portal</text>
+<text x="1425.0" y="65.0" text-anchor="middle" font-size="14">Case folders, assign, send letters,</text>
+<text x="1425.0" y="83.0" text-anchor="middle" font-size="14">registry approvals, support</text>
+<text x="122.5" y="274.5" text-anchor="middle" font-size="15">Provider starts a</text>
+<text x="122.5" y="293.5" text-anchor="middle" font-size="15">request in the wizard:</text>
+<text x="122.5" y="312.5" text-anchor="middle" font-size="15">Initial, or</text>
+<text x="122.5" y="331.5" text-anchor="middle" font-size="15">Resubmission</text>
+<text x="367.5" y="274.5" text-anchor="middle" font-size="15">Check eligibility:</text>
+<text x="367.5" y="293.5" text-anchor="middle" font-size="15">facility, physician,</text>
+<text x="367.5" y="312.5" text-anchor="middle" font-size="15">member, clinical</text>
+<text x="367.5" y="331.5" text-anchor="middle" font-size="15">details</text>
+<text x="612.5" y="265.0" text-anchor="middle" font-size="15">Create the case</text>
+<text x="612.5" y="284.0" text-anchor="middle" font-size="15">PA-1000 and up</text>
+<text x="612.5" y="303.0" text-anchor="middle" font-size="15">Due in 3 days</text>
+<text x="612.5" y="322.0" text-anchor="middle" font-size="15">(expedited: 2)</text>
+<text x="612.5" y="341.0" text-anchor="middle" font-size="15">No repeat for 15 days</text>
+<text x="857.5" y="284.0" text-anchor="middle" font-size="15">Admin assigns, or</text>
+<text x="857.5" y="303.0" text-anchor="middle" font-size="15">a reviewer claims it</text>
+<text x="857.5" y="322.0" text-anchor="middle" font-size="15">Status: In review</text>
+<text x="1102.5" y="274.5" text-anchor="middle" font-size="15">Reviewer decides:</text>
+<text x="1102.5" y="293.5" text-anchor="middle" font-size="15">affirm, non-affirm</text>
+<text x="1102.5" y="312.5" text-anchor="middle" font-size="15">or dismiss (only the</text>
+<text x="1102.5" y="331.5" text-anchor="middle" font-size="15">assigned reviewer)</text>
+<text x="1347.5" y="284.0" text-anchor="middle" font-size="15">Admin approves</text>
+<text x="1347.5" y="303.0" text-anchor="middle" font-size="15">the held letters</text>
+<text x="1347.5" y="322.0" text-anchor="middle" font-size="15">and sends them</text>
+<text x="1592.5" y="284.0" text-anchor="middle" font-size="15">Provider sees the</text>
+<text x="1592.5" y="303.0" text-anchor="middle" font-size="15">outcome, UTN and</text>
+<text x="1592.5" y="322.0" text-anchor="middle" font-size="15">letter PDF</text>
+<text x="367.5" y="157.0" text-anchor="middle" font-size="14">Business rules</text>
+<text x="367.5" y="175.0" text-anchor="middle" font-size="14">(eligibility, duplicates,</text>
+<text x="367.5" y="193.0" text-anchor="middle" font-size="14">unit limits)</text>
+<text x="612.5" y="441.0" text-anchor="middle" font-size="14">PostgreSQL</text>
+<text x="612.5" y="459.0" text-anchor="middle" font-size="14">(constraints, triggers,</text>
+<text x="612.5" y="477.0" text-anchor="middle" font-size="14">audit trail)</text>
+<text x="1347.5" y="166.0" text-anchor="middle" font-size="14">Fax to physician</text>
+<text x="1347.5" y="184.0" text-anchor="middle" font-size="14">(simulated today)</text>
+<text x="860.0" y="554.75" text-anchor="middle" font-size="13.5" font-weight="bold">Resubmission: challenge a non-affirm decision</text>
+<text x="860.0" y="572.25" text-anchor="middle" font-size="13.5">New request with that case's UTN. Same facility, physician and member.</text>
+<text x="860.0" y="589.75" text-anchor="middle" font-size="13.5">Date of service from the day after the case was created.</text>
+<text x="860.0" y="607.25" text-anchor="middle" font-size="13.5">Within 15 days, once per UTN; a further challenge uses the new UTN.</text>
+<text x="1606.5" y="396" font-size="13.5" fill="#555">non-affirm</text>
+<text x="860.0" y="664" text-anchor="middle" font-size="18" font-weight="bold">Also in the system</text>
+<text x="227.5" y="707.0" text-anchor="middle" font-size="13.5" font-weight="bold">Sign-in and access</text>
+<text x="227.5" y="724.5" text-anchor="middle" font-size="13.5">Password sign-in, signed token with a role.</text>
+<text x="227.5" y="742.0" text-anchor="middle" font-size="13.5">Each facility sees only itself.</text>
+<text x="227.5" y="759.5" text-anchor="middle" font-size="13.5">Admins see a member only once a</text>
+<text x="227.5" y="777.0" text-anchor="middle" font-size="13.5">case exists. Members: read-only API.</text>
+<text x="648.5" y="707.0" text-anchor="middle" font-size="13.5" font-weight="bold">Registry approvals</text>
+<text x="648.5" y="724.5" text-anchor="middle" font-size="13.5">Facility: requested, admin approves.</text>
+<text x="648.5" y="742.0" text-anchor="middle" font-size="13.5">Physician: facility, then admin.</text>
+<text x="648.5" y="759.5" text-anchor="middle" font-size="13.5">Member: facility or its physician.</text>
+<text x="648.5" y="777.0" text-anchor="middle" font-size="13.5">Staff add coverage for their members.</text>
+<text x="1069.5" y="707.0" text-anchor="middle" font-size="13.5" font-weight="bold">Audit and support</text>
+<text x="1069.5" y="724.5" text-anchor="middle" font-size="13.5">Every step is an append-only audit row.</text>
+<text x="1069.5" y="742.0" text-anchor="middle" font-size="13.5">Tracking ID on every request; rejected</text>
+<text x="1069.5" y="759.5" text-anchor="middle" font-size="13.5">submissions are kept and searchable.</text>
+<text x="1069.5" y="777.0" text-anchor="middle" font-size="13.5">case_overview: one readable row per case.</text>
+<text x="1490.5" y="707.0" text-anchor="middle" font-size="13.5" font-weight="bold">Letters and UTN</text>
+<text x="1490.5" y="724.5" text-anchor="middle" font-size="13.5">Affirm and non-affirm issue a UTN.</text>
+<text x="1490.5" y="742.0" text-anchor="middle" font-size="13.5">Both letters are written at decision</text>
+<text x="1490.5" y="759.5" text-anchor="middle" font-size="13.5">time and held; a second person (admin)</text>
+<text x="1490.5" y="777.0" text-anchor="middle" font-size="13.5">sends them. Fax goes out via an outbox.</text>
+<text x="860.0" y="832" text-anchor="middle" font-size="14" fill="#555">Every step is written to the audit trail. Decision letters stay held until an admin approves them.</text>
+<text x="860" y="886" text-anchor="middle" font-size="22" font-weight="bold">Tech stack: what is used, and where</text>
+<text x="180.0" y="948" text-anchor="middle" font-size="16" font-weight="bold">React 19 + TypeScript</text>
+<text x="180.0" y="976" text-anchor="middle" font-size="13.5">Browser UI: the wizard, case lists</text>
+<text x="180.0" y="995" text-anchor="middle" font-size="13.5">and the three portals</text>
+<text x="520.0" y="948" text-anchor="middle" font-size="16" font-weight="bold">Vite</text>
+<text x="520.0" y="976" text-anchor="middle" font-size="13.5">Dev server (proxies /api to the API)</text>
+<text x="520.0" y="995" text-anchor="middle" font-size="13.5">and the production build</text>
+<text x="860.0" y="948" text-anchor="middle" font-size="16" font-weight="bold">FastAPI</text>
+<text x="860.0" y="976" text-anchor="middle" font-size="13.5">REST API with one router per portal,</text>
+<text x="860.0" y="995" text-anchor="middle" font-size="13.5">interactive docs at /docs</text>
+<text x="1200.0" y="948" text-anchor="middle" font-size="16" font-weight="bold">pydantic v2</text>
+<text x="1200.0" y="976" text-anchor="middle" font-size="13.5">Validates every request and shapes</text>
+<text x="1200.0" y="995" text-anchor="middle" font-size="13.5">each response per audience</text>
+<text x="1540.0" y="948" text-anchor="middle" font-size="16" font-weight="bold">SQLAlchemy 2 + psycopg 3</text>
+<text x="1540.0" y="976" text-anchor="middle" font-size="13.5">How the services read and write</text>
+<text x="1540.0" y="995" text-anchor="middle" font-size="13.5">PostgreSQL</text>
+<text x="180.0" y="1068" text-anchor="middle" font-size="16" font-weight="bold">PostgreSQL 16</text>
+<text x="180.0" y="1096" text-anchor="middle" font-size="13.5">Stores cases; CHECKs and triggers</text>
+<text x="180.0" y="1115" text-anchor="middle" font-size="13.5">enforce the rules and audit trail</text>
+<text x="520.0" y="1068" text-anchor="middle" font-size="16" font-weight="bold">Alembic</text>
+<text x="520.0" y="1096" text-anchor="middle" font-size="13.5">Versioned schema migrations</text>
+<text x="520.0" y="1115" text-anchor="middle" font-size="13.5">(0001 to 0015)</text>
+<text x="860.0" y="1068" text-anchor="middle" font-size="16" font-weight="bold">PyJWT + scrypt</text>
+<text x="860.0" y="1096" text-anchor="middle" font-size="13.5">Signed sign-in tokens and</text>
+<text x="860.0" y="1115" text-anchor="middle" font-size="13.5">password hashing</text>
+<text x="1200.0" y="1068" text-anchor="middle" font-size="16" font-weight="bold">fpdf2</text>
+<text x="1200.0" y="1096" text-anchor="middle" font-size="13.5">Builds the decision-letter PDFs</text>
+<text x="1200.0" y="1115" text-anchor="middle" font-size="13.5">for providers and members</text>
+<text x="1540.0" y="1068" text-anchor="middle" font-size="16" font-weight="bold">Docker</text>
+<text x="1540.0" y="1096" text-anchor="middle" font-size="13.5">Runs PostgreSQL locally</text>
+<text x="1540.0" y="1115" text-anchor="middle" font-size="13.5">(docker compose)</text>
 </g>
 </svg>

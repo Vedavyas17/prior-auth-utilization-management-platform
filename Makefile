@@ -2,6 +2,8 @@
 BACKEND  := backend
 FRONTEND := frontend
 PY       := $(BACKEND)/.venv/bin
+# The interpreter that creates the virtualenv: any Python 3.12 or newer (override: make setup PYTHON=python3.13).
+PYTHON   ?= python3
 
 .DEFAULT_GOAL := help
 .PHONY: help setup db migrate seed seed-showcase reset run dispatch test lint format walkthrough er-diagram ui-install ui ui-build
@@ -9,8 +11,9 @@ PY       := $(BACKEND)/.venv/bin
 help:       ## list the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
-setup:      ## create the backend virtualenv and install both projects
-	python3.12 -m venv $(BACKEND)/.venv && $(PY)/pip install -e "$(BACKEND)[dev]"
+setup:      ## create the backend virtualenv and install both projects (needs Python 3.12 or newer)
+	@$(PYTHON) -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else "make setup needs Python 3.12 or newer; $(PYTHON) is " + sys.version.split()[0] + ". Install a newer one, or run: make setup PYTHON=python3.12")'
+	$(PYTHON) -m venv $(BACKEND)/.venv && $(PY)/pip install -e "$(BACKEND)[dev]"
 	cd $(FRONTEND) && npm install
 
 # ---------------------------------------------------------------------------------------------------- database
