@@ -88,7 +88,7 @@ Wherever this guide says **"Sign in as X"**, that means: *Sign out → pick the 
 | S8 | **Reviewer portal** → `reviewer1` → Back → **Sign out** → `reviewer2` | Back keeps you as REVIEWER-1; only after Sign out can REVIEWER-2 sign in. Five wrong passwords for any account (e.g. `admin2`) show *Too many failed attempts*; run this last, then `make reset` to undo. |
 
 **About dates.** Seeded dates are relative to the day you seed. Examples in this guide use **today = 2026-11-25**. Adjust accordingly.
-The wizard's default date of service is today + 21 days.
+The wizard's default date of service is today (in the facility's time zone).
 
 ---
 
@@ -469,7 +469,7 @@ docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -c \
  "select kind, eligible, part_type, date_of_service, place_of_service, result->>'eligible' as shown_eligible, created_at from eligibility_checks order by created_at desc limit 3"
 ```
 
-*Sign in as **FACILITY-1 front desk** unless stated. Today = 2026-11-25. Default date of service is today + 21 days.*
+*Sign in as **FACILITY-1 front desk** unless stated. Today = 2026-11-25. Default date of service is today.*
 
 | # | Try this | Expected |
 |---|---|---|

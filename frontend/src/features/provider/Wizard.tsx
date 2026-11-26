@@ -17,7 +17,7 @@ import { OkBadge } from "../../components/badges";
 import { ErrorBox, Reasons } from "../../components/feedback";
 import { PARTS, PLACES_BY_PART, PRIORITY_OPTIONS, STEPS } from "../../constants";
 import { useLoad } from "../../hooks/useLoad";
-import { addDays, addMonths, todayIn } from "../../lib/format";
+import { addMonths, todayIn } from "../../lib/format";
 
 export function EntityCard({ title, e }: { title: string; e: ProviderElig["facility"] }) {
   return (
@@ -139,7 +139,7 @@ export function Wizard({
   const isResub = requestType === "Resubmission";
   const found = isResub && lookup?.utn === utn.trim() ? lookup.result : undefined; // the lookup for the UTN now typed
   // A resubmission's date of service is fixed: the day after the challenged case was created.
-  const dos = found ? found.required_date_of_service : dosInput || addDays(today, 21);
+  const dos = found ? found.required_date_of_service : dosInput || today;
   const dosProblem =
     dos < today && !isResub
       ? `Back dates are not allowed. Today at your facility is ${today}; choose today or later.`

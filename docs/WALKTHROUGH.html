@@ -170,7 +170,7 @@ While signed in there is no way to switch accounts: the browser's Back button st
 </tbody>
 </table>
 <p><strong>About dates.</strong> Seeded dates are relative to the day you seed. Examples in this guide use <strong>today = 2026-11-25</strong>. Adjust accordingly.
-The wizard's default date of service is today + 21 days.</p>
+The wizard's default date of service is today (in the facility's time zone).</p>
 <hr />
 <h2 id="1-the-big-picture">1. The big picture</h2>
 <h3 id="11-three-portals-one-api-one-database">1.1 Three portals, one API, one database</h3>
@@ -1088,7 +1088,7 @@ enrollments are not of that part or whose physician is not part of the facility.
 <pre><code class="language-bash">docker exec prior-auth-api-challenge-db-1 psql -U postgres -d prior_auth -c \
  &quot;select kind, eligible, part_type, date_of_service, place_of_service, result-&gt;&gt;'eligible' as shown_eligible, created_at from eligibility_checks order by created_at desc limit 3&quot;
 </code></pre>
-<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. Default date of service is today + 21 days.</em></p>
+<p><em>Sign in as <strong>FACILITY-1 front desk</strong> unless stated. Today = 2026-11-25. Default date of service is today.</em></p>
 <table>
 <thead>
 <tr>

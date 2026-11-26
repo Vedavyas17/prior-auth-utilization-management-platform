@@ -122,7 +122,7 @@ Physicians need **FACILITY approval, then ADMIN approval**. Members need **the f
 
 ## 4. Request wizard, step 1: provider and facility eligibility
 
-Sign in as `facility1.frontdesk` unless stated. Default date of service is today + 21 days.
+Sign in as `facility1.frontdesk` unless stated. Default date of service is today.
 
 | # | Do this | You should see | ✔ |
 |---|---|---|---|
