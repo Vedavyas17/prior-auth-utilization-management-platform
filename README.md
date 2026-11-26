@@ -178,3 +178,19 @@ I started by giving it the architecture and the tech stack I wanted: layers with
 
 - I accepted the reviewer rule from the brief until it blocked a normal assignment.
 - The 15-day rule and resubmission weren't in my first requirements. They came from testing.
+
+## About me
+
+I'm Vedavyas Chakkirala, a Data Engineer II at Innovaccer with 5+ years in production data systems and an M.S. in Data Science from Indiana University Bloomington.
+
+**The use case I already work on.** CMS selected six technology companies for the WISeR Model (Wasteful and Inappropriate Service Reduction), one for each of six states, and Innovaccer is the one taking care of Ohio. CMS describes the model like this:
+
+> The WISeR Model tests the use of enhanced technology to decrease certain wasteful (low-value) services shown to have little to no clinical, evidence-based benefit. Technology companies participating in the model will help streamline the review of medical necessity for select items and services earlier in the claims process to: (1) reduce inappropriate utilization, (2) lower spending in Original Medicare, (3) expedite decision making and (4) ease provider administrative burden. ([CMS](https://www.cms.gov/priorities/innovation/innovation-models/wiser))
+
+I have been working on this same use case for about a year, building Python and Databricks pipelines and FastAPI services that have handled 66,054 cases. I also designed the data pipeline for our in-house clinical language model (a small language model, SLM).
+
+Our WISeR platform has two use cases: **prior authorization and pre-payment review**. It runs FastAPI services and ARQ asynchronous workers on Kubernetes, backed by MongoDB and Redis, with LLM calls to Gemini and OpenAI. Day to day we use Argo to view session logs, Kloudfuse to investigate older logs, and Grafana alerts to catch failures.
+
+I hope you like my work, and I look forward to your call.
+
+[Email](mailto:vedavyasc.chakkirala@gmail.com) · [LinkedIn](https://www.linkedin.com/in/vedavyasc-chakkirala/) · [GitHub](https://github.com/Vedavyas17) · [Resume](https://drive.google.com/file/d/1eez2jp9P5OFixOdXh12Xf8NjZs9tbh_W/view)
